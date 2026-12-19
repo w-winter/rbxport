@@ -1,5 +1,5 @@
 import { getBackend } from "@/ipc/client";
-import { TREE_ROOT, type Backend } from "@/ipc/types";
+import { TREE_ROOT, type Backend, type FolderPlaylistReport } from "@/ipc/types";
 import type { FolderDropClash } from "@/lib/preferences";
 
 type Translate = (text: string, values?: Readonly<Record<string, string | number>>) => string;
@@ -63,7 +63,7 @@ export interface FolderClashPolicy {
  *
  * Kept out of `App` so the initial bundle does not carry it.
  */
-export async function importFolderDrop(
+export function importFolderDrop(
   backend: Pick<Backend, "importFolderPlaylist">,
   parent: string,
   paths: readonly string[],
@@ -72,73 +72,184 @@ export async function importFolderDrop(
   signal?: AbortSignal,
   progress: (done: number) => void = () => undefined,
 ): Promise<FolderDropResult> {
-  const made: string[] = [];
-  const renamed: { name: string; copy: string }[] = [];
-  const replaced: { name: string; lists: number; tracks: number }[] = [];
-  const tracks: { id: string; title: string }[] = [];
-  let folders = 0;
-  const skipped: string[] = [];
-  let kept = 0;
-  let at: number | null = null;
+  return importAsPlaylists(
+    (path, ...rest) => backend.importFolderPlaylist(path, parent, ...rest),
+    {
+      noSource: t("Drop folders onto Playlists or a playlist folder to make playlists of them."),
+      nothingMade: t("No playlist was made: the folders hold no audio files."),
+      copied: (name, copy) => t("A list named {name} was already there, so the folder was imported as {copy}.", { name, copy }),
+    },
+    null, paths, t, clash, signal, progress,
+  );
+}
+
+/**
+ * Import Playlist: M3U, M3U8 and PLS files, each made into a playlist under
+ * `parent` named after it, holding the files it lists (see
+ * `Backend.importPlaylistFile`). The first goes to `at` among `parent`'s
+ * children (`null`: the end), and each after it to the same index, so a
+ * later file lands before an earlier one; a same-named list is handled as a
+ * folder drop handles one (`clash`), and a Stop (`signal`) lands between
+ * files. A file that cannot be read is skipped and reported.
+ */
+export function importPlaylistFiles(
+  backend: Pick<Backend, "importPlaylistFile">,
+  parent: string,
+  at: number | null,
+  paths: readonly string[],
+  t: Translate,
+  clash: FolderClashPolicy,
+  signal?: AbortSignal,
+  progress: (done: number) => void = () => undefined,
+): Promise<FolderDropResult> {
+  return importAsPlaylists(
+    (path, ...rest) => backend.importPlaylistFile(path, parent, ...rest),
+    {
+      noSource: null,
+      nothingMade: t("No playlist was made."),
+      copied: (name, copy) => t("A list named {name} was already there, so the playlist was imported as {copy}.", { name, copy }),
+    },
+    at, paths, t, clash, signal, progress,
+  );
+}
+
+/** One path of a batch made into a playlist under the batch's parent. */
+type ImportOne = (path: string, replace: string | undefined, at: number | null, copy?: boolean) => Promise<FolderPlaylistReport>;
+
+/** How a batch's outcome reads, by what its paths are. */
+interface BatchWords {
+  /** The refusal when no path could make a playlist at all; null to say `nothingMade` instead. */
+  noSource: string | null;
+  /** The summary when nothing was made, kept or stopped. */
+  nothingMade: string;
+  /** The note for a playlist imported beside a same-named list as `copy`. */
+  copied: (name: string, copy: string) => string;
+}
+
+/**
+ * The loop under [`importFolderDrop`] and [`importPlaylistFiles`]: each path
+ * in turn, starting at index `start`, with a same-named list answered by
+ * `clash`.
+ */
+async function importAsPlaylists(
+  importOne: ImportOne,
+  words: BatchWords,
+  start: number | null,
+  paths: readonly string[],
+  t: Translate,
+  clash: FolderClashPolicy,
+  signal: AbortSignal | undefined,
+  progress: (done: number) => void,
+): Promise<FolderDropResult> {
+  const batch = new Batch(start, clash.mode === "ask" ? null : clash.mode);
   let done = 0;
-  // The choice every clash of this drop gets without asking, once known.
-  let settled: FolderClashChoice | null = clash.mode === "ask" ? null : clash.mode;
   for (const path of paths) {
     if (signal?.aborted) break;
     try {
-      let result = await backend.importFolderPlaylist(path, parent, undefined, at, settled === "copy");
-      at = result.at ?? at;
-      if (result.folder) folders += 1;
-      if (result.conflict) {
-        let choice = settled;
-        if (choice === null) {
-          const answer = await clash.ask(result.name);
-          // Stopped while the question was up: this folder is not touched.
-          if (signal?.aborted) break;
-          choice = answer.choice;
-          if (answer.all) settled = choice;
-        }
-        if (choice === "keep") {
-          kept += 1;
-          continue;
-        }
-        result = choice === "replace"
-          ? await backend.importFolderPlaylist(path, parent, result.conflict, at)
-          : await backend.importFolderPlaylist(path, parent, undefined, at, true);
-        at = result.at ?? at;
-      }
-      if (result.playlist) {
-        made.push(result.renamed ?? result.name);
-        if (result.renamed) renamed.push({ name: result.name, copy: result.renamed });
-        if (result.replaced) replaced.push({ name: result.name, ...result.replaced });
-      }
-      tracks.push(...result.tracks);
-      skipped.push(...result.skipped);
+      if (await importPath(importOne, path, batch, clash, signal) === "stopped") break;
     } finally {
       done += 1;
       progress(done);
     }
   }
-  if (folders === 0 && !signal?.aborted) {
-    return { message: t("Drop folders onto Playlists or a playlist folder to make playlists of them."), refused: true, tracks };
+  return batch.summary(words, t, signal?.aborted === true);
+}
+
+/** One path of a batch imported, a same-named list answered first. "stopped" when a Stop came while asking. */
+async function importPath(
+  importOne: ImportOne,
+  path: string,
+  batch: Batch,
+  clash: FolderClashPolicy,
+  signal: AbortSignal | undefined,
+): Promise<"stopped" | "done"> {
+  const first = await importOne(path, undefined, batch.at, batch.settled === "copy");
+  batch.placed(first);
+  if (first.folder) batch.sources += 1;
+  if (!first.conflict) {
+    batch.record(first);
+    return "done";
   }
-  const copies = renamed
-    .map(({ name, copy }) => ` ${t("A list named {name} was already there, so the folder was imported as {copy}.", { name, copy })}`)
-    .join("");
-  const replacements = replaced
-    .map(({ name, lists, tracks }) => ` ${t(
-      "Replaced the old {name}. Lists removed: {lists}. Tracks taken out of them: {tracks}; they stay in the collection.",
-      { name, lists, tracks },
-    )}`)
-    .join("");
-  // The first skipped file and why, so a lone skip explains itself.
-  const tail = skipped.length === 0
-    ? ""
-    : ` ${skipped.length === 1 ? t("1 file skipped.") : t("{count} files skipped.", { count: skipped.length })} ${skipped[0]}.`;
-  const message = made.length === 0
-    ? `${kept > 0 || signal?.aborted ? t("No playlist was made.") : t("No playlist was made: the folders hold no audio files.")}${tail}`
-    : `${t("Made playlists: {names}.", { names: made.join(", ") })}${replacements}${copies}${tail}`;
-  return { message, refused: false, tracks };
+  let choice = batch.settled;
+  if (choice === null) {
+    const answer = await clash.ask(first.name);
+    // Stopped while the question was up: this path is not touched.
+    if (signal?.aborted) return "stopped";
+    choice = answer.choice;
+    if (answer.all) batch.settled = choice;
+  }
+  if (choice === "keep") {
+    batch.kept += 1;
+    return "done";
+  }
+  const result = choice === "replace"
+    ? await importOne(path, first.conflict, batch.at)
+    : await importOne(path, undefined, batch.at, true);
+  batch.placed(result);
+  batch.record(result);
+  return "done";
+}
+
+/** What a batch has come to so far, and where its next playlist goes. */
+class Batch {
+  /** The index the next playlist goes to among the parent's children; null for the end. */
+  at: number | null;
+  /** The choice every clash of this batch gets without asking, once known. */
+  settled: FolderClashChoice | null;
+  /** Paths that could make a playlist at all. */
+  sources = 0;
+  /** Paths left out because a same-named list was kept. */
+  kept = 0;
+  private readonly made: string[] = [];
+  private readonly renamed: { name: string; copy: string }[] = [];
+  private readonly replaced: { name: string; lists: number; tracks: number }[] = [];
+  private readonly tracks: { id: string; title: string }[] = [];
+  private readonly skipped: string[] = [];
+
+  constructor(at: number | null, settled: FolderClashChoice | null) {
+    this.at = at;
+    this.settled = settled;
+  }
+
+  /** Takes the index the backend settled on, for the next path. */
+  placed(result: FolderPlaylistReport): void {
+    this.at = result.at ?? this.at;
+  }
+
+  /** A path's import, as it ended. */
+  record(result: FolderPlaylistReport): void {
+    if (result.playlist) {
+      this.made.push(result.renamed ?? result.name);
+      if (result.renamed) this.renamed.push({ name: result.name, copy: result.renamed });
+      if (result.replaced) this.replaced.push({ name: result.name, ...result.replaced });
+    }
+    this.tracks.push(...result.tracks);
+    this.skipped.push(...result.skipped);
+  }
+
+  /** The status line for the whole batch, and the tracks it imported. */
+  summary(words: BatchWords, t: Translate, stopped: boolean): FolderDropResult {
+    const tracks = this.tracks;
+    if (this.sources === 0 && !stopped && words.noSource !== null) {
+      return { message: words.noSource, refused: true, tracks };
+    }
+    const copies = this.renamed.map(({ name, copy }) => ` ${words.copied(name, copy)}`).join("");
+    const replacements = this.replaced
+      .map(({ name, lists, tracks }) => ` ${t(
+        "Replaced the old {name}. Lists removed: {lists}. Tracks taken out of them: {tracks}; they stay in the collection.",
+        { name, lists, tracks },
+      )}`)
+      .join("");
+    // The first skipped file and why, so a lone skip explains itself.
+    const count = this.skipped.length;
+    const tail = count === 0
+      ? ""
+      : ` ${count === 1 ? t("1 file skipped.") : t("{count} files skipped.", { count })} ${this.skipped[0]}.`;
+    const message = this.made.length === 0
+      ? `${this.kept > 0 || stopped ? t("No playlist was made.") : words.nothingMade}${tail}`
+      : `${t("Made playlists: {names}.", { names: this.made.join(", ") })}${replacements}${copies}${tail}`;
+    return { message, refused: false, tracks };
+  }
 }
 
 /**
@@ -154,7 +265,7 @@ export async function dropFolders(
   t: Translate,
   report: (message: string) => void,
   refuse: (message: string) => void,
-  refreshTree: (backend: Backend) => Promise<unknown>,
+  refreshTree: (backend: Backend) => Promise<void>,
   /** Queues the new tracks for analysis; absent while Auto Analysis is off. */
   analyse: ((tracks: { id: string; title: string }[]) => void) | undefined,
   clash: FolderClashPolicy,
@@ -162,15 +273,54 @@ export async function dropFolders(
   progress?: (done: number) => void,
 ): Promise<void> {
   const parent = target === "playlists" ? TREE_ROOT : target;
+  await settleBatch(
+    (backend) => importFolderDrop(backend, parent, paths, t, clash, signal, progress),
+    "Those folders could not be imported.", report, refuse, refreshTree, analyse,
+  );
+}
+
+/**
+ * Import Playlist, its files already picked: runs [`importPlaylistFiles`]
+ * into `parent` from index `at`, refreshes the tree and says how it went,
+ * as [`dropFolders`] does for a drop.
+ */
+export async function importPlaylistFilesInto(
+  parent: string,
+  at: number | null,
+  paths: string[],
+  t: Translate,
+  report: (message: string) => void,
+  refuse: (message: string) => void,
+  refreshTree: (backend: Backend) => Promise<void>,
+  /** Queues the new tracks for analysis; absent while Auto Analysis is off. */
+  analyse: ((tracks: { id: string; title: string }[]) => void) | undefined,
+  clash: FolderClashPolicy,
+  signal?: AbortSignal,
+  progress?: (done: number) => void,
+): Promise<void> {
+  await settleBatch(
+    (backend) => importPlaylistFiles(backend, parent, at, paths, t, clash, signal, progress),
+    "Those playlists could not be imported.", report, refuse, refreshTree, analyse,
+  );
+}
+
+/** A batch run to its end: its summary said, its new tracks queued, and the tree re-read even after a failure, since the paths before it are playlists. */
+async function settleBatch(
+  batch: (backend: Backend) => Promise<FolderDropResult>,
+  failure: string,
+  report: (message: string) => void,
+  refuse: (message: string) => void,
+  refreshTree: (backend: Backend) => Promise<void>,
+  analyse: ((tracks: { id: string; title: string }[]) => void) | undefined,
+): Promise<void> {
   const backend = await getBackend();
   try {
-    const done = await importFolderDrop(backend, parent, paths, t, clash, signal, progress);
+    const done = await batch(backend);
     (done.refused ? refuse : report)(done.message);
     if (done.tracks.length > 0) analyse?.(done.tracks);
   } catch (e) {
-    refuse(e instanceof Error ? e.message : "Those folders could not be imported.");
+    refuse(e instanceof Error ? e.message : failure);
   } finally {
-    // After a folder that failed too: the folders before it are playlists.
     await refreshTree(backend);
   }
 }

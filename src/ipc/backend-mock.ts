@@ -3608,6 +3608,11 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     // the real backend (rekordbox's createNewList), so a later folder lands
     // before an earlier one.
     // `copy` names it as the real backend does beside a clash: "<name> (1)".
+    // No files to read in a browser: a playlist file stands for the folder
+    // of its name, so it makes the same empty playlist named after it, and
+    // any other file makes nothing.
+    importPlaylistFile: (path, parent, replace, at, copy) =>
+      backend.importFolderPlaylist(path.replace(/\.(m3u8?|pls)$/i, ""), parent, replace, at, copy),
     importFolderPlaylist: async (path, parent, replace, given, copy) => {
       const name = path.split(/[\\/]/).filter(Boolean).pop() ?? "";
       const report = {
@@ -3935,6 +3940,8 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       ? (window as unknown as { __mockPickedFolder?: string }).__mockPickedFolder
       : undefined) ?? "/Users/mock/Music/Moved"),
     pickImage: () => wait("/Users/mock/Pictures/cover.jpg"),
+    // No dialogs in a browser: the same two files are picked every time.
+    pickPlaylistFiles: () => wait(["/Users/mock/Music/Warm Up.m3u8", "/Users/mock/Music/Peak.pls"]),
     // No windows in a browser: the shell draws the Preferences over itself,
     // and its resets are its own to do.
     openPreferences: () => wait(false),

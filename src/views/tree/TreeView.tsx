@@ -25,7 +25,7 @@ import { usePreferences } from "@/store/usePreferences";
 import type { TreeExpansion } from "@/lib/session";
 import { runCommand } from "@/lib/commands";
 import { useCommands } from "@/store/useCommands";
-import { exportsToFile, publishTreeMenuState } from "@/lib/menuBar";
+import { exportsToFile, makesPlaylists, publishTreeMenuState } from "@/lib/menuBar";
 import { deviceDropPath } from "@/lib/deviceLibrary";
 import { useTranslation } from "@/i18n";
 
@@ -411,6 +411,8 @@ export interface TreeViewProps {
   onExportFile?: (node: TreeNode, format: "m3u8" | "txt") => void;
   /** Import an Explorer folder as a named playlist under Playlists. */
   onImportFolderPlaylist?: (node: TreeNode) => void;
+  /** Import Playlist: M3U, M3U8 and PLS files made into playlists where a new one made from `node` goes. */
+  onImportPlaylistFile?: (node: TreeNode) => void;
   /** Create, delete and rename, which the shell owns because they write. */
   onCreatePlaylist?: (parent: TreeNode, onCreated?: (created: TreeNode) => void) => void;
   onCreateFolder?: (parent: TreeNode, onCreated?: (created: TreeNode) => void) => void;
@@ -493,7 +495,7 @@ export interface TreeViewProps {
 
 export const TreeView = memo(function TreeView({
   nodes, selectedId, side = "main", onSelect, dragging, canDropToDevicePlaylists, onDropTracks, onDropDeviceTracks,
-  onDropFiles, onExport, exportDevices, onExportFile, onImportFolderPlaylist,
+  onDropFiles, onExport, exportDevices, onExportFile, onImportFolderPlaylist, onImportPlaylistFile,
   draggingToDevice = false, onDropTracksOnDevice,
   onCreatePlaylist, onCreateFolder, onDeleteNode, onRenameNode, onMoveNode, readOnly = false,
   onExpand, showCounts = false, onOpenSync,
@@ -589,10 +591,17 @@ export const TreeView = memo(function TreeView({
       onExport(node, target);
       return true;
     },
+    // A stick's playlist into the collection; over the Playlists tree,
+    // playlist files from another player.
     importPlaylist: ({ subject }) => {
       const node = subject === undefined ? selectedNode : nodes.find(item => item.id === subject);
-      if (!onDeviceImport || node?.kind !== "devicePlaylist" || readOnly || deviceBusy) return false;
-      onDeviceImport(node);
+      if (node?.kind === "devicePlaylist") {
+        if (!onDeviceImport || readOnly || deviceBusy) return false;
+        onDeviceImport(node);
+        return true;
+      }
+      if (!onImportPlaylistFile || !node || !makesPlaylists(node.kind)) return false;
+      onImportPlaylistFile(node);
       return true;
     },
     createPlaylist: onSelected(onCreatePlaylist && createPlaylist),
@@ -930,6 +939,9 @@ export const TreeView = memo(function TreeView({
                 break;
               case "importFolderPlaylist":
                 if (!readOnly && menu.node.kind === "directory") onImportFolderPlaylist?.(menu.node);
+                break;
+              case "importPlaylistFile":
+                onImportPlaylistFile?.(menu.node);
                 break;
               case "createPlaylist":
                 createPlaylist(menu.node);

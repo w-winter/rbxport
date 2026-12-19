@@ -20,6 +20,7 @@ import type {
   SelectionDetails, TrackDetails, TrackLookups, RelatedPlaylist,
 } from "./types";
 import { tauriInvoke } from "./invoke";
+import type { OpenDialogOptions } from "@tauri-apps/plugin-dialog";
 
 const isTauri = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
@@ -379,6 +380,27 @@ async function realBackend(): Promise<Backend> {
       invoke<FolderPlaylistReport>("import_folder_playlist", {
         path, parent, replace: replace ?? null, at: at ?? null, copy: copy ?? null,
       }),
+    importPlaylistFile: (path, parent, replace, at, copy) =>
+      invoke<FolderPlaylistReport>("import_playlist_file", {
+        path, parent, replace: replace ?? null, at: at ?? null, copy: copy ?? null,
+      }),
+    // rekordbox's chooser [OBS 7.3.0 static, `MainComponent::perform`
+    // @0x1009c3db0]: titled "Import Playlist", several files at once, only
+    // "*.m3u;*.m3u8;*.pls", opened in the Music folder.
+    pickPlaylistFiles: async () => {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const { audioDir } = await import("@tauri-apps/api/path");
+      const options: OpenDialogOptions & { multiple: true } = {
+        multiple: true,
+        directory: false,
+        title: "Import Playlist",
+        filters: [{ name: "Playlist", extensions: ["m3u", "m3u8", "pls"] }],
+      };
+      const music = await audioDir().catch(() => null);
+      if (music !== null) options.defaultPath = music;
+      // Cancelling is a normal outcome, not an error.
+      return (await open(options)) ?? [];
+    },
     exportLoopWav: async (track, title, inMs, outMs) => {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const picked = await save({

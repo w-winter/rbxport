@@ -4249,67 +4249,97 @@ pub async fn import_folder_playlist<R: tauri::Runtime>(
         }
         let mut budget = rbl_db::import::WalkBudget::new(IMPORT_MAX_DEPTH, IMPORT_MAX_ENTRIES);
         let files = rbl_db::import::audio_files_in(&dir, &mut budget);
-        // Held from the write to the history entry, so no Undo runs between.
-        let _gate = writing.edit_gate.lock();
-        let mut outcome = writing
-            .write(|writer| {
-                let clash = match (replace.as_deref(), copy.unwrap_or(false)) {
-                    (Some(id), _) => rbl_db::write::FolderClash::Replace(id),
-                    (None, true) => rbl_db::write::FolderClash::Copy,
-                    (None, false) => rbl_db::write::FolderClash::Ask,
-                };
-                writer.import_folder_as_playlist(
-                    &name,
-                    &parent,
-                    &files,
-                    clash,
-                    at.and_then(|at| usize::try_from(at).ok()),
-                )
-            })
-            .map_err(write_error)?;
-        report.playlist = outcome.playlist;
-        report.renamed = outcome.renamed;
-        report.replaced = outcome.replaced.map(|r| crate::dto::ReplacedListDto {
-            lists: u32::try_from(r.lists).unwrap_or(u32::MAX),
-            tracks: u32::try_from(r.tracks).unwrap_or(u32::MAX),
-        });
-        report.conflict = outcome.conflict;
-        let replacement = outcome.replacement.take();
-        report.imported = u32::try_from(outcome.imported.len()).unwrap_or(u32::MAX);
-        report.existing = u32::try_from(outcome.existing.len()).unwrap_or(u32::MAX);
-        report.skipped = outcome.skipped;
-        report.at = outcome.at.map(|at| u32::try_from(at).unwrap_or(u32::MAX)).or(at);
-        report.tracks = outcome
-            .imported
-            .into_iter()
-            .map(|(id, file)| crate::dto::ImportedTrackDto {
-                id,
-                title: file
-                    .file_name()
-                    .map(|name| name.to_string_lossy().into_owned())
-                    .unwrap_or_default(),
-            })
-            .collect();
-        if let Some(replacement) = replacement {
-            // Replace existing is one step of history (#426): Undo takes the
-            // new playlist away and puts the replaced list back. The tracks
-            // it imported stay in the collection.
-            writing.edit_history.lock().record(LibraryEdit::ReplacePlaylist(replacement), "Replace Playlist");
-        } else if report.playlist.is_some() {
-            // An edit outside the undo history starts a new branch.
-            writing.edit_history.lock().clear_redo();
-        }
+        write_imported_playlist(&writing, &parent, &files, replace.as_deref(), copy.unwrap_or(false), &mut report)?;
         Ok(report)
     })
     .await?;
+    announce_imported_playlist(app, state, &report).await?;
+    Ok(report)
+}
 
-    // Both the tree and, usually, the collection changed.
+/// Writes the playlist `report.name` names under `parent`, holding `files`
+/// in order (see [`rbl_db::write::Writer::import_folder_as_playlist`]), and
+/// records it in the edit history. `replace` and `copy` answer a same-named
+/// sibling as `import_folder_playlist` takes them; `report.at` is where it
+/// goes. What happened is written into `report`: its counts and tracks set,
+/// the writer's skipped files added to any already there. On the blocking
+/// pool.
+pub(crate) fn write_imported_playlist(
+    writing: &AppState,
+    parent: &str,
+    files: &[std::path::PathBuf],
+    replace: Option<&str>,
+    copy: bool,
+    report: &mut FolderPlaylistDto,
+) -> AppResult<()> {
+    let at = report.at;
+    // Held from the write to the history entry, so no Undo runs between.
+    let _gate = writing.edit_gate.lock();
+    let mut outcome = writing
+        .write(|writer| {
+            let clash = match (replace, copy) {
+                (Some(id), _) => rbl_db::write::FolderClash::Replace(id),
+                (None, true) => rbl_db::write::FolderClash::Copy,
+                (None, false) => rbl_db::write::FolderClash::Ask,
+            };
+            writer.import_folder_as_playlist(
+                &report.name,
+                parent,
+                files,
+                clash,
+                at.and_then(|at| usize::try_from(at).ok()),
+            )
+        })
+        .map_err(write_error)?;
+    report.playlist = outcome.playlist;
+    report.renamed = outcome.renamed;
+    report.replaced = outcome.replaced.map(|r| crate::dto::ReplacedListDto {
+        lists: u32::try_from(r.lists).unwrap_or(u32::MAX),
+        tracks: u32::try_from(r.tracks).unwrap_or(u32::MAX),
+    });
+    report.conflict = outcome.conflict;
+    let replacement = outcome.replacement.take();
+    report.imported = u32::try_from(outcome.imported.len()).unwrap_or(u32::MAX);
+    report.existing = u32::try_from(outcome.existing.len()).unwrap_or(u32::MAX);
+    report.skipped.extend(outcome.skipped);
+    report.at = outcome.at.map(|at| u32::try_from(at).unwrap_or(u32::MAX)).or(at);
+    report.tracks = outcome
+        .imported
+        .into_iter()
+        .map(|(id, file)| crate::dto::ImportedTrackDto {
+            id,
+            title: file
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default(),
+        })
+        .collect();
+    if let Some(replacement) = replacement {
+        // Replace existing is one step of history (#426): Undo takes the
+        // new playlist away and puts the replaced list back. The tracks
+        // it imported stay in the collection.
+        writing.edit_history.lock().record(LibraryEdit::ReplacePlaylist(replacement), "Replace Playlist");
+    } else if report.playlist.is_some() {
+        // An edit outside the undo history starts a new branch.
+        writing.edit_history.lock().clear_redo();
+    }
+    Ok(())
+}
+
+/// After [`write_imported_playlist`] made a playlist: the library re-read,
+/// since both the tree and, usually, the collection changed, and the window
+/// told the history's new state.
+pub(crate) async fn announce_imported_playlist<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, Arc<AppState>>,
+    report: &FolderPlaylistDto,
+) -> AppResult<()> {
     if report.playlist.is_some() {
         let generation = reload(app.clone(), Arc::clone(&state)).await?;
         let history = history_dto(generation, &state.edit_history.lock());
         let _ = tauri::Emitter::emit(&app, "edit-history:changed", history);
     }
-    Ok(report)
+    Ok(())
 }
 
 /// The history's name for every relocation run (#502): Undo Relocate.

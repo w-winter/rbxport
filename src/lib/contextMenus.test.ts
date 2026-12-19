@@ -117,17 +117,20 @@ describe("treeMenu", () => {
   it("offers root creation actions on the Playlists collection, and Sort Items while it holds anything", () => {
     // #443: rekordbox's Playlists heading has Sort Items too, once there is
     // something under it (showTreeViewPopupMenu @0x10011b3cc).
+    // Import Playlist (M3U, M3U8, PLS) is rbxport's own row on this menu.
     expect(entriesOf(treeMenu("collection")).map((e) => e.label)).toEqual([
       "Export Playlist",
       "Create New Playlist",
       "Create New Intelligent Playlist",
       "Create New Folder",
+      "Import Playlist",
       "Sort Items",
     ]);
     expect(entriesOf(treeMenu("collection", [], false)).map((e) => e.label)).toEqual([
       "Create New Playlist",
       "Create New Intelligent Playlist",
       "Create New Folder",
+      "Import Playlist",
     ]);
     expect(treeMenu("collection", [], false).at(-1)).not.toBe(SEPARATOR);
   });
@@ -246,11 +249,13 @@ describe("treeMenu", () => {
   });
 
   it("a folder's menu is rekordbox's own: no artwork or file export, and Sort Items", () => {
+    // Import Playlist (M3U, M3U8, PLS) is rbxport's own row.
     expect(entriesOf(treeMenu("folder")).map((e) => e.label)).toEqual([
       "Export Folder",
       "Create New Playlist",
       "Create New Intelligent Playlist",
       "Create New Folder",
+      "Import Playlist",
       "Playlist display setting",
       "Rename Folder",
       "Delete Folder",

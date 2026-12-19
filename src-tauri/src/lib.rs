@@ -24,6 +24,7 @@ mod usb_import;
 pub mod cues;
 pub mod details;
 mod detail_levels;
+pub mod playlist_file_import;
 pub mod grid;
 mod key_tag;
 mod tag_write;
@@ -707,6 +708,7 @@ pub fn run() {
             commands::merge_duplicates,
             commands::import_files,
             commands::import_folder_playlist,
+            playlist_file_import::import_playlist_file,
             commands::relocate_track,
             path_mappings::get_path_mappings,
             path_mappings::discover_path_roots,

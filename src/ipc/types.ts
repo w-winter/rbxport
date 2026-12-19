@@ -524,6 +524,20 @@ export interface Backend {
     path: string, parent: string, replace?: string, at?: number | null, copy?: boolean,
   ): Promise<FolderPlaylistReport>;
   /**
+   * Import Playlist: an M3U, M3U8 or PLS file from another player made into
+   * one playlist under `parent`, named after the file and holding the files
+   * it lists in its order, once each. Files the library lacks are imported;
+   * listed files not on this computer are skipped and named in `skipped`.
+   * A file that cannot be read as a playlist makes nothing, with `folder`
+   * false and why in `skipped`. A same-named sibling, `replace`, `copy` and
+   * `at` work as they do for {@link importFolderPlaylist}.
+   */
+  importPlaylistFile(
+    path: string, parent: string, replace?: string, at?: number | null, copy?: boolean,
+  ): Promise<FolderPlaylistReport>;
+  /** The platform's picker for M3U, M3U8 and PLS files, opened in the Music folder. Empty when cancelled. */
+  pickPlaylistFiles(): Promise<string[]>;
+  /**
    * Export Loop As WAV: asks where, then writes the loop's stretch of the
    * track as a WAV. Resolves to the frames written, or null when cancelled.
    */
@@ -1943,7 +1957,7 @@ export interface ImportReport {
 
 /** What dropping one folder onto the playlist tree did. */
 export interface FolderPlaylistReport {
-  /** The folder's name, which is the playlist's unless `renamed` says so. */
+  /** The folder's or playlist file's name, which is the playlist's unless `renamed` says so. */
   name: string;
   /** The name the playlist took instead, as a copy beside a same-named list. */
   renamed: string | null;
@@ -1957,13 +1971,17 @@ export interface FolderPlaylistReport {
   playlist: string | null;
   /** A same-named sibling awaiting the user's answer; nothing was written. */
   conflict: string | null;
-  /** False for a loose file: rekordbox ignores those on a folder drop. */
+  /**
+   * False when the path makes no playlist: a loose file on a folder drop,
+   * which rekordbox ignores, or a playlist file that could not be read (why,
+   * in `skipped`).
+   */
   folder: boolean;
   imported: number;
   skipped: string[];
   /** The tracks that landed, so they can be queued for analysis. */
   tracks: { id: string; title: string }[];
-  /** How many of the folder's files the library already held. */
+  /** How many of its files the library already held. */
   existing: number;
   /** The drop's insert index under the target, for its next folder. */
   at: number | null;

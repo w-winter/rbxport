@@ -116,6 +116,19 @@ test("a playlist made from a folder's menu, or the Playlists heading's, goes fir
   await expect.poll(() => after("Playlists")).toBe("New folder");
 });
 
+test("Import Playlist on the Playlists heading makes each picked playlist file a playlist at the top", async ({ page }) => {
+  // The mock's picker answers with "Warm Up.m3u8" and "Peak.pls".
+  await open(page);
+  const menu = await openCollectionMenu(page);
+  await menu.getByRole("menuitem", { name: "Import Playlist", exact: true }).click();
+  await expect(page.getByRole("contentinfo")).toContainText("Made playlists: Warm Up, Peak.");
+  // Each goes first, so the later file lands above the earlier one.
+  const labels = await page.getByRole("treeitem").evaluateAll((rows) =>
+    rows.map((row) => row.querySelector("span[class*='label']")?.textContent ?? ""));
+  const at = labels.indexOf("Playlists");
+  expect(labels.slice(at + 1, at + 3)).toEqual(["Peak", "Warm Up"]);
+});
+
 test("a folder made from a folder's menu goes inside it", async ({ page }) => {
   await open(page);
   const folder = item(page, "CURRENT");

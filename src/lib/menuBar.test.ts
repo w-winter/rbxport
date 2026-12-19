@@ -30,6 +30,13 @@ function enabled(
 // (/Users/chrisle/code/rbxport-worktrees/parity/issue-513/rekordbox-*.png)
 // or, where marked, what `ListViewer::isActiveCommand` / `TreeViewer::
 // isActiveCommand` say [OBS static, rekordbox 7.2.19].
+/**
+ * Playlist > Import Playlist over the Playlists tree: rbxport's M3U, M3U8 and
+ * PLS import, where rekordbox greys the item (it imports an iTunes or XML
+ * playlist there).
+ */
+const IMPORT = "import-playlist";
+
 /** Playlist > Sort Items and its three orders. */
 const SORT_ITEMS = [
   "sort-items", "sort-items-by-created", "sort-items-by-created-oldest", "sort-items-by-modified",
@@ -45,7 +52,7 @@ describe("menuBarEnabled", () => {
   it("greys the Track menu with nothing selected", () => {
     // rekordbox-track-menu-collection-noselection.png
     expect(enabled(LIST, { selected: 0 }, "allTracks")).toEqual([
-      "create-folder", "create-intelligent-playlist", "create-playlist",
+      "create-folder", "create-intelligent-playlist", "create-playlist", IMPORT,
     ]);
   });
 
@@ -58,7 +65,7 @@ describe("menuBarEnabled", () => {
     // 0x400d test `isValidMediaPath`].
     expect(enabled(LIST, { selected: 1, rows: [{ missing: false }], anyAnalysisUnlocked: true }, "allTracks")).toEqual([
       "analysis-lock", "analysis-lock-on", "analyze-track", "copy-hot-to-memory", "copy-memory-to-hot",
-      "create-folder", "create-intelligent-playlist", "create-playlist", "cue-tools",
+      "create-folder", "create-intelligent-playlist", "create-playlist", "cue-tools", IMPORT,
       "reload-tag", "remove-from-collection", "replace-cue-comments", "show-in-finder",
     ]);
   });
@@ -69,7 +76,7 @@ describe("menuBarEnabled", () => {
     // Lock Off unless a selected master track is known to be locked.
     expect(enabled(LIST, { selected: 1, rows: [{ missing: true }] }, "allTracks")).toEqual([
       "auto-relocate",
-      "create-folder", "create-intelligent-playlist", "create-playlist",
+      "create-folder", "create-intelligent-playlist", "create-playlist", IMPORT,
       "relocate", "remove-from-collection",
     ]);
   });
@@ -161,7 +168,7 @@ describe("menuBarEnabled", () => {
     // greyed.
     expect(enabled(TREE, null, "playlist")).toEqual([
       "create-folder", "create-intelligent-playlist", "create-playlist", "delete-playlist",
-      "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", "renumber-track-order",
+      "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", IMPORT, "renumber-track-order",
     ]);
   });
 
@@ -170,7 +177,7 @@ describe("menuBarEnabled", () => {
     // Items and Export a playlist to a file live; Renumber greyed.
     expect(enabled(TREE, null, "folder")).toEqual([
       "create-folder", "create-intelligent-playlist", "create-playlist", "delete-playlist",
-      "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", ...SORT_ITEMS,
+      "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", IMPORT, ...SORT_ITEMS,
     ]);
   });
 
@@ -211,7 +218,7 @@ describe("menuBarEnabled", () => {
     // Playlists heading's Sort Items command also has a selected root.
     const create = ["create-folder", "create-intelligent-playlist", "create-playlist"];
     expect(enabled(TREE, null, "collection")).toEqual([
-      ...create, "delete-playlist", "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", ...SORT_ITEMS,
+      ...create, "delete-playlist", "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", IMPORT, ...SORT_ITEMS,
     ]);
     expect(enabled(LIST, { selected: 1, rows: [{}] }, "allTracks").filter((id) => id.startsWith("create"))).toEqual(create);
   });

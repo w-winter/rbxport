@@ -284,6 +284,7 @@ export function AdvancedPane({ tab, summary }: {
             onChange={(folderDropClash) => set({ folderDropClash })}
           />
           <Note>{t("Replace existing deletes the list with that name, and every list inside it if it is a folder, without asking. Edit > Undo puts it back.")}</Note>
+          <Note>{t("Playlists imported from m3u, m3u8 and pls files follow this choice too.")}</Note>
         </Section>
         {unlockWarning ? <div className={styles.warningBackdrop} role="presentation">
           <section

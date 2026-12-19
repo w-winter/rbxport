@@ -124,6 +124,11 @@ const CREATE_NODES: ReadonlySet<TreeNode["kind"]> = new Set([
   "allTracks", "collection", "folder", "playlist", "smartPlaylist",
 ]);
 
+/** Whether a new or imported playlist can be made from a selected node of this kind. */
+export function makesPlaylists(kind: TreeNode["kind"] | null): boolean {
+  return kind !== null && CREATE_NODES.has(kind);
+}
+
 /** The tree nodes whose displayed list Export a playlist to a file writes. */
 export function exportsToFile(kind: TreeNode["kind"] | null): boolean {
   return kind === "playlist" || kind === "smartPlaylist" || kind === "folder" || kind === "collection";
@@ -205,10 +210,15 @@ export function menuBarEnabled({ focus, lists, trees, has }: MenuBarInput): Reco
   // 7.2.19 `TreeViewer::isActiveCommand` @0x10155c434]; a year or month holds
   // no tracks and stays greyed.
   live("export-playlist", (kind === "playlist" || kind === "smartPlaylist" || kind === "folder" || (kind === "collection" && tree?.hasChildren === true) || (kind === "history" && tree?.historySession === true)) && (tree?.devices?.length ?? 0) > 0);
-  live("import-playlist", kind === "devicePlaylist" && !tree?.busy);
+  // Import Playlist, 0x5009: a stick's playlist into the collection, or over
+  // the Playlists tree M3U, M3U8 and PLS files. rekordbox 7.3.0 enables 0x5009
+  // only over an iTunes, streaming or rekordbox XML playlist [OBS static,
+  // `TreeViewer::isActiveCommand` @0x1015ba2f0], and reads playlist files
+  // from File › Import Playlist.
+  live("import-playlist", (kind === "devicePlaylist" && !tree?.busy) || makesPlaylists(kind));
   // Create New Playlist / Intelligent Playlist / Folder, 0x500a-0x500c: the
   // Collection or anything in the Playlists tree.
-  const create = kind !== null && CREATE_NODES.has(kind);
+  const create = makesPlaylists(kind);
   live("create-playlist", create);
   live("create-intelligent-playlist", create);
   live("create-folder", create);

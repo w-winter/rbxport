@@ -27,6 +27,7 @@ pub mod locate;
 pub mod my_tag_comment;
 pub mod new_library;
 pub mod path_map;
+pub mod playlist_file;
 pub mod write;
 pub mod xml;
 mod schema;

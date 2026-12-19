@@ -388,11 +388,12 @@ pub struct ImportReportDto {
     pub existing: Vec<ImportedTrackDto>,
 }
 
-/// What dropping one folder onto the playlist tree did.
+/// What importing one folder, or one playlist file, as a playlist did.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FolderPlaylistDto {
-    /// The folder's name, which is the playlist's unless `renamed` says so.
+    /// The folder's or playlist file's name, which is the playlist's unless
+    /// `renamed` says so.
     pub name: String,
     /// The name the playlist was given instead, when it was imported as a
     /// copy beside a same-named list (`"<name> (1)"`).
@@ -404,14 +405,16 @@ pub struct FolderPlaylistDto {
     /// A same-named sibling the user must agree to replace; nothing was
     /// written. Call again with `replace` set to this id to replace it.
     pub conflict: Option<String>,
-    /// False when the path was not a folder: rekordbox ignores loose files
-    /// dropped onto the Playlists root or a folder.
+    /// False when the path was not something a playlist is made from: a
+    /// loose file dropped onto the Playlists root or a folder, which
+    /// rekordbox ignores, or a playlist file that could not be read (why, in
+    /// `skipped`).
     pub folder: bool,
     pub imported: u32,
     pub skipped: Vec<String>,
     /// The tracks that landed, so they can be queued for analysis.
     pub tracks: Vec<ImportedTrackDto>,
-    /// How many of the folder's files the library already held.
+    /// How many of its files the library already held.
     pub existing: u32,
     /// The drop's insert index under the target, to pass to the next folder
     /// of the same drop; `None` until one was worked out.

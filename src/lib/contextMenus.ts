@@ -47,6 +47,7 @@ export type TreeAction =
   | "exportTxt"
   | "createPlaylist"
   | "importFolderPlaylist"
+  | "importPlaylistFile"
   | "createSmartPlaylist"
   | "editSmartPlaylist"
   | "createFolder"
@@ -300,6 +301,11 @@ export function treeMenu(
   const exportRow = (label: string): MenuEntry<TreeAction> => devices.length > 0
     ? { label, action: null, submenu: true, items: devices.map((d) => ({ label: d.name, action: `exportTo:${d.id}` as const })) }
     : { label, action: null, submenu: true };
+  // Import Playlist: M3U, M3U8 and PLS files from another player, made into
+  // playlists in the heading or folder. rekordbox 7.3.0 reads them from File ›
+  // Import Playlist [OBS static, `MainComponent::perform` @0x1009c3db0]; this
+  // row on the two menus that make playlists is rbxport's own.
+  const importRows: MenuRow<TreeAction>[] = [SEPARATOR, { label: "Import Playlist", action: "importPlaylistFile" }];
   if (kind === "collection") {
     // Export Playlist on the heading writes what is under it, folder by
     // folder, so it is offered only while something is [OBS static, rekordbox
@@ -309,6 +315,7 @@ export function treeMenu(
       { label: "Create New Playlist", action: "createPlaylist" },
       { label: "Create New Intelligent Playlist", action: "createSmartPlaylist" },
       { label: "Create New Folder", action: "createFolder" },
+      ...importRows,
       ...(hasChildren ? [SEPARATOR, sortItems] : []),
     ];
   }
@@ -325,6 +332,7 @@ export function treeMenu(
       { label: "Create New Playlist", action: "createPlaylist" },
       { label: "Create New Intelligent Playlist", action: "createSmartPlaylist" },
       { label: "Create New Folder", action: "createFolder" },
+      ...importRows,
       SEPARATOR,
       { label: "Playlist display setting", action: null },
       SEPARATOR,
@@ -597,6 +605,7 @@ const WRITES: ReadonlySet<string> = new Set([
   "relocate",
   "createPlaylist",
   "importFolderPlaylist",
+  "importPlaylistFile",
   "createFolder",
   "rename",
   "delete",

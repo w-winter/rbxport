@@ -23,6 +23,7 @@ use rbxport_lib::cues::{self, CueKind};
 use rbxport_lib::details;
 use rbxport_lib::dto::{RowDto, TrackFilterDto, TrackSourceDto, TreeNodeDto, ViewSpecDto};
 use rbxport_lib::player::{Player, TickDto};
+use rbxport_lib::playlist_file_import;
 use rbxport_lib::preview::{Preview, PreviewStateDto};
 use rbxport_lib::state::AppState;
 use rbxport_lib::ErrorKind;
@@ -273,6 +274,49 @@ fn a_playlist_folder_lists_unique_tracks_from_nested_playlists() {
     let (view, len) = s.open(playlist_folder_spec(&weekend.id));
     assert_eq!(len, 2);
     assert_eq!(ids(&s.rows(view)), [track_id(1), track_id(2)]);
+}
+
+/// Import Playlist (rekordbox 7.3.0's `*.m3u;*.m3u8;*.pls`): a playlist file
+/// becomes a playlist named after it, holding what it lists in its order,
+/// once each: a file the library holds is reused, one it does not is
+/// imported. A missing file and a web address are skipped and reported; a
+/// file that is not a playlist makes nothing.
+#[test]
+fn a_playlist_file_becomes_a_playlist_of_the_files_it_lists() {
+    let s = shell();
+    let music = s._dir.path().join("Music");
+    std::fs::create_dir_all(&music).unwrap();
+    let held = write_wav(&music.join("held.wav"), 1);
+    write_wav(&music.join("new.wav"), 1);
+    run(commands::import_files(s.handle(), s.state(), vec![held.display().to_string()])).unwrap();
+    let list = music.join("Warm Up.m3u8");
+    std::fs::write(
+        &list,
+        format!("#EXTM3U\n#EXTINF:1,New\nnew.wav\n{}\ngone.wav\nhttps://radio.example/live\nnew.wav\n", held.display()),
+    )
+    .unwrap();
+    let import = |path: &Path| {
+        run(playlist_file_import::import_playlist_file(
+            s.handle(), s.state(), path.display().to_string(), ROOT.into(), None, Some(0), None,
+        ))
+        .unwrap()
+    };
+
+    let report = import(&list);
+    assert!(report.folder);
+    assert_eq!((report.name.as_str(), report.imported), ("Warm Up", 1));
+    assert_eq!(report.skipped, ["gone.wav: not found", "https://radio.example/live: not a file on this computer"]);
+    let playlist = report.playlist.unwrap();
+    let titles: Vec<String> = s.playlist_rows(&playlist).into_iter().map(|r| r.title).collect();
+    assert_eq!(titles, ["new", "held"]);
+    assert_eq!(s.node("Warm Up").id, playlist);
+
+    let not_a_playlist = music.join("notes.txt");
+    std::fs::write(&not_a_playlist, "new.wav\n").unwrap();
+    let refused = import(&not_a_playlist);
+    assert!(!refused.folder);
+    assert_eq!(refused.playlist, None);
+    assert_eq!(refused.skipped, ["notes.txt: not an m3u, m3u8 or pls file"]);
 }
 
 /// A silent stereo WAV the deck can load and the writer can import.
