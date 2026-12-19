@@ -430,7 +430,20 @@ describe("the BLUE and RGB palettes", () => {
     drawColumns(ctx, new Uint8Array([word >> 8, word & 0xff]), 1, 62, "rgb", true);
     expect(fills).toHaveLength(1);
     expect(fills[0]!.style).toBe("rgb(255,0,109)");
-    expect(fills[0]!.h).toBeCloseTo((16 / 31) * 62, 5);
+    expect(fills[0]!.h).toBeCloseTo(((16 + 10) / (31 + 10)) * 62, 5);
+  });
+
+  it.each([
+    ["blue", [3], [0]],
+    ["rgb", [0x04, 0x0c], [0x04, 0x00]],
+  ] as const)("%s detail draws a quiet audible column as rekordbox does, and a stored 0 as the baseline", (palette, quiet, zero) => {
+    // A stored 3 of 31 is a typical column of a mastered track. rekordbox
+    // 7.3.0 draws it at 31-37 % of full height, not 3/31.
+    const { ctx, fills } = recorder();
+    drawColumns(ctx, new Uint8Array([...quiet, ...zero]), 2, 100, palette, true);
+    expect(fills[0]!.h).toBeGreaterThanOrEqual(31);
+    expect(fills[0]!.h).toBeLessThanOrEqual(37);
+    expect(fills[1]).toEqual({ style: bandColour(BAND_LOW | BAND_HIGH), x: 1, y: 50, w: 1, h: 1 });
   });
 
   it("a half waveform grows from the floor, a centred one from the middle", () => {

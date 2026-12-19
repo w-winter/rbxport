@@ -348,6 +348,35 @@ function monoColumn(data: Uint8Array, at: number): Column {
 }
 
 /**
+ * The stored steps rekordbox adds under every audible `PWV3` or `PWV5`
+ * detail column — see `detailHeight`.
+ */
+const DETAIL_FLOOR = 10;
+
+/**
+ * How tall a `PWV3` or `PWV5` detail column is drawn, 0 to 1, from its five
+ * bits of height.
+ *
+ * Those bits are the block's peak against the track's loudest, squared
+ * (crates/rbl-analysis/docs/algorithms/rekordbox-waveforms.md), so drawn
+ * from zero most of a track is a sliver under its transients: half the
+ * columns of a mastered techno track are under 6 % of full scale. rekordbox
+ * 7.3.0 draws each one on a floor instead, the stored value linear on top
+ * [OBS: 1,749 columns of its RGB and BLUE details of "No Exit" (Acronym),
+ * matched to that track's `PWV5`; drawn height ≈ (h + 9 to 12) / 41 of the
+ * height its 3Band draws `PWV7`'s full scale at, r = 0.78]. A stored 0 stays
+ * the silent baseline: that capture had none to measure.
+ */
+function detailHeight(stored: number): number {
+  return stored === 0 ? 0 : (stored + DETAIL_FLOOR) / (HEIGHT_MASK + DETAIL_FLOOR);
+}
+
+/** Reads a `PWV3` column: `PWAV`'s layout, drawn on `detailHeight`. */
+function monoDetailColumn(data: Uint8Array, at: number): Column {
+  return { ...monoColumn(data, at), height: detailHeight((data[at] ?? 0) & HEIGHT_MASK) };
+}
+
+/**
  * Reads a `PWV4` column: six bytes, of which the first is the height (0 to
  * 127) and the last three the red, green and blue of the column; the RGB
  * palette. The channels track the low, mid and high bands in that order:
@@ -365,14 +394,14 @@ function colourColumn(data: Uint8Array, at: number): Column {
 
 /**
  * Reads a `PWV5` column: sixteen bits big-endian, `rrrgggbbbhhhhh00` — three
- * bits each of red, green and blue, then five of height [DOC], and the
- * channels track the low, mid and high bands as `PWV4`'s do [OBS 7.2.11,
- * issue #158].
+ * bits each of red, green and blue, then five of height [DOC], drawn on
+ * `detailHeight`; the channels track the low, mid and high bands as
+ * `PWV4`'s do [OBS 7.2.11, issue #158].
  */
 function colourDetailColumn(data: Uint8Array, at: number): Column {
   const word = ((data[at] ?? 0) << 8) | (data[at + 1] ?? 0);
   return {
-    height: ((word >> 2) & 0x1f) / 0x1f,
+    height: detailHeight((word >> 2) & HEIGHT_MASK),
     colour: rgbOf((word >> 13) & 7, (word >> 10) & 7, (word >> 7) & 7),
   };
 }
@@ -410,7 +439,9 @@ export function drawColumns(
   const stride = strideOf(palette, detail);
   const columns = Math.floor(data.length / stride);
   if (columns === 0 || width <= 0 || height <= 0) return;
-  const read = palette === "blue" ? monoColumn : detail ? colourDetailColumn : colourColumn;
+  const read = palette === "blue"
+    ? detail ? monoDetailColumn : monoColumn
+    : detail ? colourDetailColumn : colourColumn;
 
   const top = Math.max(0, Math.min(inset.top, height / 2 - 1));
   const bottom = Math.max(0, Math.min(inset.bottom, height / 2 - 1));
