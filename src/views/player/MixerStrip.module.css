@@ -67,12 +67,15 @@
 .bands {
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: var(--s-mixer-band-gap);
 }
 
+/* Each row is the kill button's height, so the buttons keep the capture's
+   pitch; the taller EQ knob overhangs the row's top and bottom. */
 .bandRow {
   display: flex;
   align-items: center;
+  height: var(--s-mixer-band-h);
   gap: var(--s-mixer-band-gap);
 }
 

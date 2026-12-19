@@ -337,14 +337,16 @@ test("the mixer strip is the measured width, and its buttons the measured size",
   page,
 }) => {
   // Scanned off the two-player capture: the strip x 72.5..120.5pt, the kill
-  // buttons x 78.5..114.5pt and 15pt tall on a 20pt pitch.
+  // buttons x 78.5..114.5pt and 15pt tall on a 20pt pitch. RBXport adds a
+  // column of EQ knobs beside the kill buttons, which widens the strip.
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
   const mixer = page.getByRole("group", { name: "Mixer" });
   await expect(mixer).toBeVisible();
 
   const box = await mixer.boundingBox();
-  expect(box?.width).toBeCloseTo(await token(page, "--s-mixer-strip-w"), 0);
+  const knobColumn = await token(page, "--s-mixer-knob-size") + await token(page, "--s-mixer-band-gap");
+  expect(box?.width).toBeCloseTo(await token(page, "--s-mixer-strip-w") + knobColumn, 0);
 
   const high = mixer.getByRole("button", { name: "HIGH" }).first();
   const mid = mixer.getByRole("button", { name: "MID" }).first();
