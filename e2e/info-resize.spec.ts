@@ -70,3 +70,16 @@ test("Information can exceed half the row while preserving list space and restor
   await expect.poll(() => storedWidth(page)).toBeNull();
   expect(await width(info(page))).toBeCloseTo(Math.min(557, (await width(page.getByTestId("body"))) * 0.25), 0);
 });
+
+test("the track scrollbar stays beside Information in a narrow window", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await open(page);
+  const list = page.getByTestId("track-scroll").first();
+  const right = () => list.evaluate(el => el.getBoundingClientRect().right);
+  const panelLeft = await info(page).evaluate(el => el.getBoundingClientRect().left);
+  expect(await right()).toBeCloseTo(panelLeft, 0);
+  const rail = page.getByRole("toolbar", { name: "Browser panels" });
+  await rail.getByRole("button", { name: "Information", exact: true }).click();
+  await expect(info(page)).toBeHidden();
+  expect(await right()).toBeCloseTo(await rail.evaluate(el => el.getBoundingClientRect().left), 0);
+});
