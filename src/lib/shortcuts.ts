@@ -66,6 +66,10 @@ export type Action =
   // Playlist > Sort Items: the selected folder's children put in name
   // order. rekordbox's command 0x500d, which no preset binds either.
   | "sortItems"
+  // Sort Items' date orders, newest first: this app's own, with no command
+  // number and no binding.
+  | "sortItemsByModified"
+  | "sortItemsByCreated"
   // The deck. Every key below is rekordbox's own, transcribed from the Export
   // preset in `KeyMappings/rekordbox_0000000000030.mappings` — the key map the
   // mode we clone ships with, not a guess at what feels natural. The same

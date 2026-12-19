@@ -300,6 +300,25 @@ const PLAYLISTS = [
   "Special", "HOUSE CLASSIC", "TRIODE",
 ];
 
+/**
+ * Playlists' tracks, dated: when each list was last set again after it was
+ * first held, which is when an edit changed it. Seeding a list, or making an
+ * empty one, is not a change. The mock's `djmdSongPlaylist` stamps, which
+ * Sort Items' Date Modified reads.
+ */
+class DatedMembership extends Map<string, string[]> {
+  readonly changedAt = new Map<string, number>();
+
+  constructor(private readonly now: () => number) {
+    super();
+  }
+
+  override set(playlist: string, tracks: string[]): this {
+    if (this.has(playlist)) this.changedAt.set(playlist, this.now());
+    return super.set(playlist, tracks);
+  }
+}
+
 /** How many tracks a mock playlist holds, from its id, so every path agrees. */
 function mockPlaylistSize(id: string): number {
   const seed = [...id].reduce((a, c) => a + c.charCodeAt(0), 0);
@@ -518,12 +537,18 @@ export function createMockBackend(options: MockOptions = {}): Backend {
   // does, so the edit flows can be driven end to end in `pnpm dev:mock` and
   // in Playwright without a database.
   let generation = 1;
+  /** The time Sort Items' dates are told in: a count of the moments that set one. */
+  let dates = 0;
+  function nextDate(): number {
+    dates += 1;
+    return dates;
+  }
   /**
    * What a playlist holds once anything has been done to it, as track ids in
    * playing order. A playlist nobody has touched is not here and shows its
    * seeded slice; one made here starts empty, as a new one does.
    */
-  const membership = new Map<string, string[]>();
+  const membership = new DatedMembership(nextDate);
   /** The Tag List's track ids, in its order. */
   const tagList: string[] = [];
   /** Intelligent playlists' rules, by id. */
@@ -641,6 +666,8 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     return candidates;
   };
   const tree = makeTree(playlistFixture);
+  /** When each node was made: the fixture's in tree order, before anything done here. */
+  const createdAt = new Map(tree.map((node) => [node.id, nextDate()]));
   type MockEdit = {
     label: string; undo: () => void; redo: () => void;
     /** An Add Tracks to Playlist still open to its next slice (#499). */
@@ -867,6 +894,8 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       while (at < tree.length && (tree[at]?.depth ?? 0) > depth) at += 1;
     }
     tree.splice(at < 0 ? tree.length : at, 0, node);
+    // A redo puts the same node back, made when it was first made.
+    if (!createdAt.has(node.id)) createdAt.set(node.id, nextDate());
   };
 
   /**
@@ -1248,7 +1277,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         redo: () => restoreTree(afterTree),
       });
     },
-    sortItems: async (folder, language) => {
+    sortItems: async (folder, by, language) => {
       // The Playlists heading's run, or a folder's, one level down.
       const at = folder === TREE_ROOT ? tree.findIndex((n) => n.kind === "collection") : tree.findIndex((n) => n.id === folder);
       const head = tree[at];
@@ -1259,7 +1288,16 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       // The backend uses ICU4X; the webview's Intl.Collator is ICU too, with
       // the same defaults (tertiary, not numeric). The sort is stable.
       const collator = new Intl.Collator(language);
-      const sorted = [...blocks].sort((a, b) => collator.compare(a[0]?.name ?? "", b[0]?.name ?? ""));
+      const byName = (a: TreeNode[], b: TreeNode[]) => collator.compare(a[0]?.name ?? "", b[0]?.name ?? "");
+      // A block's date is its head's, or for Date Modified the newest of
+      // everything in it: a folder is as recent as what is under it.
+      const made = (id: string) => createdAt.get(id) ?? 0;
+      const dated = (block: TreeNode[]) => by === "created"
+        ? made(block[0]?.id ?? "")
+        : Math.max(...block.map((node) => Math.max(made(node.id), membership.changedAt.get(node.id) ?? 0)));
+      const sorted = by === "name"
+        ? [...blocks].sort(byName)
+        : [...blocks].sort((a, b) => dated(b) - dated(a) || byName(a, b));
       if (sorted.every((block, i) => block === blocks[i])) return historyState();
       const before = treeSnapshot();
       tree.splice(at + 1, end - at - 1, ...sorted.flat());

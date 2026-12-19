@@ -35,7 +35,7 @@ for (const focus of ["tree", "list"] as const) {
       await list.click({ position: { x: 12, y: 12 } });
     }
     await expect.poll(() => enabled(page)).toBe(true);
-    await native(page, "sort-items");
+    await native(page, "sort-items-by-name");
     await expect(page.getByRole("contentinfo")).toContainText("Sorted CURRENT.");
     await expect.poll(() => children(sub)).toEqual(sorted);
     await native(page, "undo");

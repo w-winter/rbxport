@@ -30,6 +30,9 @@ function enabled(
 // (/Users/chrisle/code/rbxport-worktrees/parity/issue-513/rekordbox-*.png)
 // or, where marked, what `ListViewer::isActiveCommand` / `TreeViewer::
 // isActiveCommand` say [OBS static, rekordbox 7.2.19].
+/** Playlist > Sort Items and its three orders. */
+const SORT_ITEMS = ["sort-items", "sort-items-by-created", "sort-items-by-modified", "sort-items-by-name"];
+
 describe("menuBarEnabled", () => {
   it("greys every item until a list or the tree has the focus", () => {
     // rekordbox-playlist-menu-collection-noselection.png: a fresh start.
@@ -164,7 +167,7 @@ describe("menuBarEnabled", () => {
     // Items and Export a playlist to a file live; Renumber greyed.
     expect(enabled(TREE, null, "folder")).toEqual([
       "create-folder", "create-intelligent-playlist", "create-playlist", "delete-playlist",
-      "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", "sort-items",
+      "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", ...SORT_ITEMS,
     ]);
   });
 
@@ -205,7 +208,7 @@ describe("menuBarEnabled", () => {
     // Playlists heading's Sort Items command also has a selected root.
     const create = ["create-folder", "create-intelligent-playlist", "create-playlist"];
     expect(enabled(TREE, null, "collection")).toEqual([
-      ...create, "delete-playlist", "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", "sort-items",
+      ...create, "delete-playlist", "export-playlist-file", "export-playlist-m3u8", "export-playlist-txt", ...SORT_ITEMS,
     ]);
     expect(enabled(LIST, { selected: 1, rows: [{}] }, "allTracks").filter((id) => id.startsWith("create"))).toEqual(create);
   });
@@ -228,13 +231,13 @@ describe("menuBarEnabled", () => {
     };
     expect(menuBarEnabled(input)["sort-items"]).toBe(false);
     input.trees.main.hasChildren = true;
-    expect(menuBarEnabled({ ...input, has: (action, side) => action !== "sortItems" || side === undefined })["sort-items"])
+    expect(menuBarEnabled({ ...input, has: (action, side) => !action.startsWith("sortItems") || side === undefined })["sort-items"])
       .toBe(false);
     expect(menuBarEnabled(input)["sort-items"]).toBe(true);
     expect(menuBarEnabled({ ...input, focus: null })["sort-items"]).toBe(false);
     expect(menuBarEnabled({ ...input, focus: { pane: "tree", side: "sub" }, trees: { sub: input.trees.main } })["sort-items"])
       .toBe(true);
-    expect(menuBarItem("sort-items")).toMatchObject({ action: "sortItems", owner: "tree", writes: true });
+    expect(menuBarItem("sort-items-by-name")).toMatchObject({ action: "sortItems", owner: "tree", writes: true });
   });
 
   it("offers file export on a folder and the heading with or without children, never history or devices", () => {

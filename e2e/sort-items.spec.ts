@@ -3,8 +3,10 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
 /**
  * Sort Items (#443): a folder's, or the Playlists heading's, children put in
  * name order from the tree's menu, as rekordbox 7.2.19 does
- * (`TreeViewer::treeMessageSortItem` @0x10156621c); the row is left out of
- * an empty folder's menu (`showTreeViewPopupMenu` @0x10011b3cc).
+ * (`TreeViewer::treeMessageSortItem` @0x10156621c), or newest first by date
+ * modified or created; the row is left out of an empty folder's menu
+ * (`showTreeViewPopupMenu` @0x10011b3cc). The mock made its fixture's
+ * playlists in tree order.
  */
 
 async function open(page: Page) {
@@ -30,14 +32,37 @@ async function menuOf(page: Page, node: Locator, name: string): Promise<Locator>
   return menu;
 }
 
+async function sortBy(page: Page, folder: string, order: string) {
+  await menuOf(page, item(page, folder), "Folder");
+  await page.getByRole("menuitem", { name: "Sort Items", exact: true }).hover();
+  await page.getByRole("menuitem", { name: order, exact: true }).click();
+  await expect(page.getByRole("contentinfo")).toContainText(`Sorted ${folder}.`);
+}
+
 test("Sort Items puts a folder's playlists in name order", async ({ page }) => {
   await open(page);
   expect(await between(page, "CURRENT", "USB")).toEqual(["Melodic Vox", "Hardstyle", "Drum and Bass", "Fresh 128s"]);
 
-  const menu = await menuOf(page, item(page, "CURRENT"), "Folder");
-  await menu.getByRole("menuitem", { name: "Sort Items", exact: true }).click();
-  await expect(page.getByRole("contentinfo")).toContainText("Sorted CURRENT.");
+  await sortBy(page, "CURRENT", "Name (A to Z)");
   await expect.poll(() => between(page, "CURRENT", "USB")).toEqual(["Drum and Bass", "Fresh 128s", "Hardstyle", "Melodic Vox"]);
+});
+
+test("Sort Items by date created puts the newest playlist first", async ({ page }) => {
+  await open(page);
+  await sortBy(page, "CURRENT", "Date Created (Newest First)");
+  await expect.poll(() => between(page, "CURRENT", "USB")).toEqual(["Fresh 128s", "Drum and Bass", "Hardstyle", "Melodic Vox"]);
+});
+
+test("Sort Items by date modified puts the playlist last given a track first", async ({ page }) => {
+  await open(page);
+  const rows = page.getByRole("row").filter({ has: page.getByRole("gridcell") });
+  await rows.nth(1).dragTo(item(page, "Hardstyle"));
+  await expect(page.getByRole("contentinfo")).toContainText("to Hardstyle.");
+
+  // The others have not changed since they were made, so they stand newest
+  // made first: neither name order nor the order they had.
+  await sortBy(page, "CURRENT", "Date Modified (Newest First)");
+  await expect.poll(() => between(page, "CURRENT", "USB")).toEqual(["Hardstyle", "Fresh 128s", "Drum and Bass", "Melodic Vox"]);
 });
 
 test("the Playlists heading offers Sort Items, and an empty folder does not", async ({ page }) => {

@@ -80,7 +80,9 @@ export const MENU_BAR_ITEMS: readonly MenuBarItem[] = [
   { id: "export-track", action: "exportTrack", owner: "list", writes: false },
   { id: "export-playlist", action: "exportPlaylist", owner: "tree", writes: false },
   { id: "show-in-finder", action: "showInFinder", owner: "list", writes: false },
-  { id: "sort-items", action: "sortItems", owner: "tree", writes: true },
+  { id: "sort-items-by-name", action: "sortItems", owner: "tree", writes: true },
+  { id: "sort-items-by-modified", action: "sortItemsByModified", owner: "tree", writes: true },
+  { id: "sort-items-by-created", action: "sortItemsByCreated", owner: "tree", writes: true },
   { id: "renumber-track-order", action: "renumberTrackOrder", owner: "list", writes: true },
 ];
 
@@ -213,7 +215,11 @@ export function menuBarEnabled({ focus, lists, trees, has }: MenuBarInput): Reco
   // Sort Items, 0x500d: the selected folder or Playlists heading with
   // children, as the tree context menu offers it. The shared command owns
   // the search refusal for every entry point.
-  live("sort-items", (kind === "folder" || kind === "collection") && tree?.hasChildren === true);
+  const sortable = (kind === "folder" || kind === "collection") && tree?.hasChildren === true;
+  live("sort-items-by-name", sortable);
+  live("sort-items-by-modified", sortable);
+  live("sort-items-by-created", sortable);
+  out["sort-items"] = out["sort-items-by-name"] || out["sort-items-by-modified"] || out["sort-items-by-created"] === true;
   // Renumber Track Order, 0x500e: a playlist that is not intelligent, whose
   // list is the one that renumbers.
   live("renumber-track-order", kind === "playlist");

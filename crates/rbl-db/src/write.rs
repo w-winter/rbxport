@@ -90,6 +90,8 @@
 pub mod auto_gain;
 pub mod mapped_paths;
 mod relocation;
+mod sort_items;
+pub use sort_items::SortBy;
 pub use relocation::{rekordbox_folder_path, relocation_identity, relocation_path_key, TrackRelocation};
 
 use std::path::{Path, PathBuf};
@@ -1654,45 +1656,35 @@ impl Writer {
     }
 
     /// Sort Items: puts the direct children of a folder, or of the top of
-    /// the tree (`ROOT`), in the order `compare` gives their names, and keeps
-    /// both orders for undo.
+    /// the tree (`ROOT`), in the order `by` gives them, and keeps both orders
+    /// for undo. Names are compared with `compare_names`, which also orders
+    /// equal dates.
     ///
     /// rekordbox sorts one level, playlists and folders together, and
     /// writes the whole new order in one go [OBS static, rekordbox 7.2.19
     /// macOS arm64: `browse::TreeViewer::treeMessageSortItem` @0x10156621c
     /// sorts the folder item's sub-items with `PlaylistItemSorter`, which
     /// compares names only, then hands every child's id in the new order to
-    /// `renumberListOrder`]. The comparison is the caller's, so the
-    /// collation stays with the index (`rbl_index::collate`). Names that
-    /// compare equal keep the order they had [ASSUME: rekordbox's
-    /// `std::sort` leaves them in no particular order].
+    /// `renumberListOrder`]. The dates are this app's own additions
+    /// ([`SortBy`]). The comparison is the caller's, so the collation stays
+    /// with the index (`rbl_index::collate`). Names that compare equal keep
+    /// the order they had [ASSUME: rekordbox's `std::sort` leaves them in no
+    /// particular order].
     ///
     /// All of it is one transaction: a failure part way leaves the old order.
     /// A folder already in order is not written, and its edit is empty.
     pub fn sort_children_with_undo(
         &mut self,
         parent: &str,
-        mut compare: impl FnMut(&str, &str) -> std::cmp::Ordering,
+        by: SortBy,
+        compare_names: impl FnMut(&str, &str) -> std::cmp::Ordering,
     ) -> Result<(Changed, PlaylistSort)> {
         self.prepare()?;
         let stamp = time::now();
         let tx = self.library.connection_mut()
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         refuse_unless_folder(&tx, parent)?;
-        let mut stmt = tx.prepare(
-            "SELECT ID, COALESCE(Name, '') FROM djmdPlaylist
-             WHERE ParentID = ?1 AND rb_local_deleted = 0
-             ORDER BY Seq, ID",
-        )?;
-        let children: Vec<(String, String)> = stmt
-            .query_map(params![parent], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
-            .collect::<rusqlite::Result<_>>()?;
-        drop(stmt);
-        let before: Vec<String> = children.iter().map(|(id, _)| id.clone()).collect();
-        let mut sorted = children;
-        // Stable: equal names keep their places.
-        sorted.sort_by(|(_, a), (_, b)| compare(a, b));
-        let after: Vec<String> = sorted.into_iter().map(|(id, _)| id).collect();
+        let (before, after) = sort_items::child_orders(&tx, parent, by, compare_names)?;
         let edit = PlaylistSort { parent: parent.to_owned(), before, after };
         if edit.is_empty() {
             return Ok((Changed { rows: 0, usn: 0 }, edit));

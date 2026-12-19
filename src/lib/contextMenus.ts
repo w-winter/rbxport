@@ -53,7 +53,9 @@ export type TreeAction =
   | "rename"
   | "delete"
   | "addToShortcut"
-  | "sortItems";
+  | "sortItems"
+  | "sortItemsByModified"
+  | "sortItemsByCreated";
 
 /** The deck's ≡ menu: the choices it changes, and the one thing it does. */
 export type DeckAction =
@@ -275,7 +277,15 @@ export function treeMenu(
   // when `BrowseTreeViewItem::hasSubItem` @0x10011b3d0 is true, between
   // Delete Folder (Delete All on the heading) and Add To Shortcut, on both
   // menus].
-  const sortRows: MenuRow<TreeAction>[] = hasChildren ? [{ label: "Sort Items", action: "sortItems" }, SEPARATOR] : [];
+  // rekordbox's row sorts by name; its submenu here adds two date orders.
+  const sortItems: MenuEntry<TreeAction> = {
+    label: "Sort Items", action: null, submenu: true, items: [
+      { label: "Name (A to Z)", action: "sortItems" },
+      { label: "Date Modified (Newest First)", action: "sortItemsByModified" },
+      { label: "Date Created (Newest First)", action: "sortItemsByCreated" },
+    ],
+  };
+  const sortRows: MenuRow<TreeAction>[] = hasChildren ? [sortItems, SEPARATOR] : [];
   // `Export Playlist` and `Export Folder` list the connected drives and write
   // to the one chosen; there is no folder picker behind them [OBS rekordbox 7
   // on Windows, Winrig 2026-10-08, issue #142: the submenu held one row,
@@ -294,7 +304,7 @@ export function treeMenu(
       { label: "Create New Playlist", action: "createPlaylist" },
       { label: "Create New Intelligent Playlist", action: "createSmartPlaylist" },
       { label: "Create New Folder", action: "createFolder" },
-      ...(hasChildren ? [SEPARATOR, { label: "Sort Items", action: "sortItems" as const }] : []),
+      ...(hasChildren ? [SEPARATOR, sortItems] : []),
     ];
   }
   const folder = kind === "folder";
@@ -569,7 +579,7 @@ const WRITES: ReadonlySet<string> = new Set([
   "createSmartPlaylist",
   "editSmartPlaylist",
   "addArtwork",
-  "sortItems",
+  "sortItems", "sortItemsByModified", "sortItemsByCreated",
   "resetPlayCount",
   "copyHotToMemory", "copyMemoryToHot", "replaceCueComments",
   "removeFromPlaylist",

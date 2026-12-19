@@ -4541,18 +4541,20 @@ pub async fn move_playlist<R: tauri::Runtime>(
 }
 
 /// Sort Items on a folder, or on the Playlists heading (`folder` is
-/// `"root"`): its children in name order, by the collator rekordbox uses for
-/// `language` (the app's UI language), as one Undo step.
+/// `"root"`): its children in the order `by` names, names compared by the
+/// collator rekordbox uses for `language` (the app's UI language), as one
+/// Undo step.
 #[tauri::command]
 pub async fn sort_playlist_items<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     state: State<'_, Arc<AppState>>,
     folder: String,
     language: Option<String>,
+    by: rbl_db::write::SortBy,
 ) -> AppResult<EditHistoryDto> {
     recorded_edit(app, state, "sort_playlist_items", Touched::Playlists, "Sort Items", move |w| {
         let collator = rbl_index::collate::NameCollator::new(language.as_deref());
-        w.sort_children_with_undo(&folder, |a, b| collator.compare(a, b))
+        w.sort_children_with_undo(&folder, by, |a, b| collator.compare(a, b))
             .map(|(_, edit)| LibraryEdit::SortPlaylists(edit))
     }).await
 }

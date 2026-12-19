@@ -72,7 +72,7 @@ test("Playlist Sort Items runs the shared command for a populated folder", async
 
   await page.getByRole("treeitem").filter({ hasText: "CURRENT" }).first().click();
   await expect.poll(() => enabled(page, "sort-items")).toBe(true);
-  await click(page, "sort-items");
+  await click(page, "sort-items-by-name");
   await expect(status(page)).toContainText("Sorted CURRENT.");
   await expect.poll(children).toEqual(["Drum and Bass", "Fresh 128s", "Hardstyle", "Melodic Vox"]);
 
