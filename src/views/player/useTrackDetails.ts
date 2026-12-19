@@ -2,7 +2,7 @@
  * A loaded track's full record, for the INFO tab beside the deck.
  *
  * Fetched only while the tab is showing: the deck loads a track on every
- * double-click and the MEMORY tab is what it opens on, so a record nobody is
+ * double-click and the HOT CUE tab is what it opens on, so a record nobody is
  * looking at would be one IPC call per load for nothing. While the tab is
  * showing it is fetched once per track and again whenever the backend says
  * the library changed, which is what an edit in the information panel

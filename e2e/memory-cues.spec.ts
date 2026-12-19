@@ -27,6 +27,8 @@ async function load(page: Page, query = "") {
   await expect(page.getByTestId("browser-title")).toContainText("Tracks)", { timeout: 15_000 });
   await page.locator('[role="gridcell"][data-col="title"]').nth(3).dblclick();
   await expect(player(page).getByRole("button", { name: "Play", exact: true })).toBeEnabled();
+  // The deck opens on HOT CUE; every test here reads the MEMORY list.
+  await player(page).getByRole("tab", { name: "MEMORY" }).click();
 }
 
 /** Runs the deck for a moment, pauses it, and sets the cue point there. */

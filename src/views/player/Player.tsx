@@ -853,10 +853,10 @@ function gridButton(
  */
 const MEMORY_ROWS = 10;
 
-/** The panel tabs beside the deck. */
+/** The panel tabs beside the deck, HOT CUE first and selected on load, closer to rekordbox's own layout. */
 const PANELS = [
-  { id: "memory", label: "MEMORY" },
   { id: "hotCue", label: "HOT CUE" },
+  { id: "memory", label: "MEMORY" },
   { id: "info", label: "INFO" },
 ] as const;
 
@@ -1019,7 +1019,7 @@ export const Player = memo(function Player({
     [onBars],
   );
   const [padMode, setPadMode] = useState<PadMode>("cue");
-  const [panel, setPanel] = useState<CuePanel>("memory");
+  const [panel, setPanel] = useState<CuePanel>("hotCue");
   const [renamingCue, setRenamingCue] = useState<{ id: string; text: string } | null>(null);
   const [cueColorMenu, setCueColorMenu] = useState<{x: number; y: number; cue: Cue} | null>(null);
   const writeCue = useCueWriter(onError, track?.id ?? null);

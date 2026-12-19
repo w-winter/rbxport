@@ -74,6 +74,7 @@ test("memory cues display their saved notes", async ({ page }) => {
   await open(page);
   await load(page);
   const cues = player(page).getByRole("complementary", { name: "Cue list" });
+  await cues.getByRole("tab", { name: "MEMORY" }).click();
   await expect(cues).toContainText("136 BPM");
   await expect(cues).not.toContainText("CUE(Auto)");
 });

@@ -218,7 +218,7 @@ test("the control row stands in for the pad row: no tabs, no pads, the capture's
     // No CUE/LOOP–GRID tabs and no lettered pads in this layout.
     await expect(deck.getByRole("tab", { name: "CUE/LOOP" })).toHaveCount(0);
     await expect(deck.getByRole("tab", { name: "GRID" })).toHaveCount(0);
-    await expect(deck.getByRole("button", { name: "Hot cue A" })).toHaveCount(0);
+    await expect(deck.locator('[aria-label="Hot cues"]')).toHaveCount(0);
     // The row, left to right as the capture has it.
     const row = deck.getByTestId("player-controls");
     // The tempo step and MT/RST buttons that used to sit here moved into the

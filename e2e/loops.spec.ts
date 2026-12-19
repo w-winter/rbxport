@@ -60,6 +60,7 @@ test("a memory loop called plays with the beat loop field unlit and its length u
   await expect(deck.getByRole("button", { name: "32 beat loop" })).toHaveText("32");
 
   const list = page.getByRole("complementary", { name: "Cue list" });
+  await list.getByRole("tab", { name: "MEMORY" }).click();
   await list.locator('[role="button"][data-loop]').first().click();
   await expect(band(page)).toHaveCount(1);
   const field = lengthField(page);
@@ -89,6 +90,7 @@ test("the unlit field during a called loop makes it a beat loop of the field's l
   for (let i = 0; i < 3; i += 1) await deck.getByRole("button", { name: "Longer loop" }).click();
 
   const list = page.getByRole("complementary", { name: "Cue list" });
+  await list.getByRole("tab", { name: "MEMORY" }).click();
   await list.locator('[role="button"][data-loop]').first().click();
   await expect(band(page)).toHaveCount(1);
   const field = lengthField(page);

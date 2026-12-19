@@ -24,16 +24,17 @@ async function load(page: Page, query = "") {
   await expect(player(page).getByRole("button", { name: "Play", exact: true })).toBeEnabled();
 }
 
-test("the tabs are MEMORY, HOT CUE and INFO, and the deck opens on MEMORY", async ({ page }) => {
+test("the tabs are HOT CUE, MEMORY and INFO, and the deck opens on HOT CUE", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("browser-title")).toContainText("Tracks)");
   const tabs = side(page).getByRole("tablist", { name: "Cue list view" });
-  await expect(tabs.getByRole("tab")).toHaveText(["MEMORY", "HOT CUE", "INFO"]);
-  await expect(tab(page, "MEMORY")).toHaveAttribute("aria-selected", "true");
+  await expect(tabs.getByRole("tab")).toHaveText(["HOT CUE", "MEMORY", "INFO"]);
+  await expect(tab(page, "HOT CUE")).toHaveAttribute("aria-selected", "true");
 });
 
 test("INFO shows the loaded track's record, and MEMORY is as it was on the way back", async ({ page }) => {
   await load(page);
+  await tab(page, "MEMORY").click();
   await expect(memoryRows(page)).toHaveCount(1);
   const before = await side(page).getByText(/^\d\d:\d\d:\d\d\d$/).allTextContents();
 

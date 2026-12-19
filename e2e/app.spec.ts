@@ -2040,9 +2040,11 @@ test("a playlist that has gone since last time does not leave an empty window", 
 test("CUE/LOOP and GRID swap which controls the pad row shows", async ({ page }) => {
   await page.goto("/");
   const player = page.getByRole("region", { name: "Preview player" });
+  // The HOT CUE list's rows share the pads' names, so pads are found in their row.
+  const padA = player.locator('[aria-label="Hot cues"]').getByRole("button", { name: "Hot cue A", exact: true });
 
   // CUE/LOOP is the hot cues and the memory transport.
-  await expect(player.getByRole("button", { name: "Hot cue A", exact: true })).toBeVisible();
+  await expect(padA).toBeVisible();
   await expect(player.getByRole("region", { name: "Beat grid" })).toBeHidden();
 
   await player.getByRole("tab", { name: "GRID" }).click();
@@ -2051,32 +2053,32 @@ test("CUE/LOOP and GRID swap which controls the pad row shows", async ({ page })
   await expect(player.getByRole("button", { name: "Double the tempo" })).toBeVisible();
   await expect(player.getByRole("button", { name: "Mark the downbeat here" })).toBeVisible();
   await expect(player.getByRole("button", { name: "Cut the phrase here" })).toHaveCount(0);
-  await expect(player.getByRole("button", { name: "Hot cue A", exact: true })).toBeHidden();
+  await expect(padA).toBeHidden();
 
   await player.getByRole("tab", { name: "CUE/LOOP" }).click();
-  await expect(player.getByRole("button", { name: "Hot cue A", exact: true })).toBeVisible();
+  await expect(padA).toBeVisible();
 });
 
-test("the memory, hot cue and info tabs change the panel beside the deck", async ({ page }) => {
+test("the hot cue, memory and info tabs change the panel beside the deck", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("browser-title")).toContainText("Tracks)");
   await page.locator('[role="gridcell"][data-col="title"]').nth(3).dblclick();
 
   const panel = page.getByRole("complementary", { name: "Cue list" });
-  // Memory cues and hot cues are the same rows told apart by a flag, so the
-  // two tabs must genuinely list different things.
-  // MEMORY prints its positions to the millisecond; the hot-cue list does not.
-  await expect(panel.getByText(/^\d\d:\d\d:\d\d\d$/).first()).toBeVisible();
-  await expect(panel.getByRole("button", { name: "Hot cue A" })).toHaveCount(0);
-
-  await panel.getByRole("tab", { name: "HOT CUE" }).click();
-  // Eight slots, always — an empty one is a slot you can fill, and hiding it
+  // The deck opens on HOT CUE. Eight slots, always — an empty one is a slot you can fill, and hiding it
   // makes the list read as a shorter track. The tabs are role=tab, not button.
   await expect(panel.getByRole("button", { name: /^Hot cue [A-H]$/ })).toHaveCount(8);
   await expect(panel.getByRole("button", { name: /^Hot cue [A-H]$/, disabled: true })).toHaveCount(4);
   // A set row has its ✕; an empty one has nothing to clear.
   await expect(panel.getByRole("button", { name: /^Clear hot cue/ })).toHaveCount(4);
   await expect(panel.getByText(/^\d\d:\d\d:\d\d\d$/)).toHaveCount(0);
+
+  await panel.getByRole("tab", { name: "MEMORY" }).click();
+  // Memory cues and hot cues are the same rows told apart by a flag, so the
+  // two tabs must genuinely list different things.
+  // MEMORY prints its positions to the millisecond; the hot-cue list does not.
+  await expect(panel.getByText(/^\d\d:\d\d:\d\d\d$/).first()).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Hot cue A" })).toHaveCount(0);
 
   await panel.getByRole("tab", { name: "INFO" }).click();
   // The file's kind, from the record — the manual's INFO tab has no BPM line.

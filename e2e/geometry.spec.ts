@@ -302,7 +302,7 @@ test("the pad row is built to the sizes the capture measures", async ({ page }) 
 
   // A pad is a dark well with a small bright square inside it when a cue is
   // set — not a filled button, which is what it was.
-  const pad = player.getByRole("button", { name: "Hot cue A", exact: true });
+  const pad = player.locator('[aria-label="Hot cues"]').getByRole("button", { name: "Hot cue A", exact: true });
   const padBox = await pad.boundingBox();
   expect(padBox?.width).toBe(await token(page, "--s-pad-cue-w"));
   expect(padBox?.height).toBe(await token(page, "--s-pad-cue-h"));
@@ -318,9 +318,11 @@ test("the player carries the controls a deck has", async ({ page }) => {
     "Beat jump back", "Beat jump forward",
     "Zoom in", "Zoom out",
     "Cue", "Play",
-    "Hot cue A", "Hot cue H",
   ]) {
     await expect(player.getByRole("button", { name, exact: true })).toBeVisible();
+  }
+  for (const name of ["Hot cue A", "Hot cue H"]) {
+    await expect(player.locator('[aria-label="Hot cues"]').getByRole("button", { name, exact: true })).toBeVisible();
   }
   // The pad modes are stacked tabs, and the cue-list has its own three.
   await expect(player.getByRole("tab", { name: "CUE/LOOP" })).toBeVisible();
