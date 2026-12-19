@@ -37,17 +37,18 @@ export function deckInfo(
   if (!track) {
     return { rating: 0, color: "", dot: "", comment: EMPTY, file: [EMPTY, EMPTY, EMPTY, EMPTY] };
   }
-  // The rating and comment come from the row, which the browser overlays
-  // the moment either is edited there; the record catches up only when the
-  // library announces the write. The colour and the file are not on the row.
+  // The deck's row is a copy taken at load, which no later edit updates; the
+  // record is fetched again whenever the library announces a write, so its
+  // rating and comment win once it has arrived. The colour and the file are
+  // not on the row.
   const d = details && details.id === track.id ? details : null;
   const file = d ? fileFacts(d) : null;
   const color = track.deviceSource ? String(track.extra?.color ?? 0) : d?.color;
   return {
-    rating: track.rating,
+    rating: d ? d.rating : track.rating,
     color: color ? colorName(color, colorNames) : "",
     dot: color ? colorDot(color) : "",
-    comment: track.comment,
+    comment: d ? d.comment : track.comment,
     file: file ? [file.type, file.size, file.sampleRate, file.bitrate] : ["", "", "", ""],
   };
 }

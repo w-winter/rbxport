@@ -100,11 +100,11 @@ describe("the deck's INFO tab", () => {
     expect(deckInfo(row, other).color).toBe("");
   });
 
-  it("takes the rating and comment from the row, which the browser keeps current", () => {
-    const edited = { ...row, rating: 5, comment: "changed in the browser" };
-    const info = deckInfo(edited, details);
+  it("takes the rating and comment from the record, which follows edits the deck's row misses", () => {
+    const edited = { ...details, rating: 5, comment: "changed in the information panel" };
+    const info = deckInfo(row, edited);
     expect(info.rating).toBe(5);
-    expect(info.comment).toBe("changed in the browser");
+    expect(info.comment).toBe("changed in the information panel");
   });
 
   it("leaves a fact blank when the library does not hold it", () => {

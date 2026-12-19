@@ -49,8 +49,7 @@ test("INFO shows the loaded track's record, and MEMORY is as it was on the way b
   await expect(fileLines(page).nth(1)).toHaveText(/^\d+\.\d MB$/);
   await expect(fileLines(page).nth(2)).toHaveText("44100 Hz");
   await expect(fileLines(page).nth(3)).toHaveText(/^\d+ kbps$/);
-  // The rating and comment come from the row itself: the Comments column
-  // is on by default.
+  // The comment matches the row's: the Comments column is on by default.
   const comment = await page.locator('[role="gridcell"][data-col="comment"]').nth(3).innerText();
   await expect(page.getByTestId("deck-info-comment")).toHaveText(comment);
   await expect(info.getByLabel(/^Rating \d of 5$/)).toBeVisible();
@@ -110,4 +109,17 @@ test("a colour picked in the information panel shows on the deck", async ({ page
   const color = page.getByTestId("deck-info-color");
   await expect(color).toHaveText("Aqua");
   await expect(color.locator("[data-color=Aqua]")).toBeVisible();
+});
+
+test("a comment edited in the information panel shows on the deck's INFO tab without a reload", async ({ page }) => {
+  await load(page, "?writable=1");
+  await tab(page, "INFO").click();
+  await page.getByRole("toolbar", { name: "Browser panels" }).getByRole("button", { name: "Information", exact: true }).click();
+  const panel = page.getByRole("complementary", { name: "Information" });
+  await panel.getByRole("tab", { name: "Info" }).click();
+  const box = panel.getByLabel("Comments");
+  await box.fill("B: edited in the panel");
+  await box.blur();
+  await expect(page.getByRole("contentinfo")).toContainText("Comment saved");
+  await expect(page.getByTestId("deck-info-comment")).toHaveText("B: edited in the panel");
 });
