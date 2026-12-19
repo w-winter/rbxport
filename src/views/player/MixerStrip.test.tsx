@@ -10,11 +10,12 @@ import { MixerStrip, type MixerStripProps } from "./MixerStrip";
 
 declare global { var IS_REACT_ACT_ENVIRONMENT: boolean; }
 
+const setChannelBand = vi.fn((_deck: string, _band: string, _position: number) => Promise.resolve());
 const setChannelKill = vi.fn((_deck: string, _band: string, _killed: boolean) => Promise.resolve());
 const setChannelTrim = vi.fn((_deck: string, _trim: number) => Promise.resolve());
 const setCrossfade = vi.fn((_position: number) => Promise.resolve());
 vi.mock("@/ipc/client", () => ({
-  getBackend: () => Promise.resolve({ setChannelKill, setChannelTrim, setCrossfade }),
+  getBackend: () => Promise.resolve({ setChannelBand, setChannelKill, setChannelTrim, setCrossfade }),
 }));
 
 let host: HTMLDivElement;
@@ -33,7 +34,7 @@ function render(overrides: Record<string, { key: string; shiftKey?: boolean }>, 
 async function mount(overrides: Record<string, { key: string; shiftKey?: boolean }>) {
   render(overrides);
   await act(async () => {});
-  for (const fn of [setChannelKill, setChannelTrim, setCrossfade]) fn.mockClear();
+  for (const fn of [setChannelBand, setChannelKill, setChannelTrim, setCrossfade]) fn.mockClear();
 }
 
 beforeEach(() => {
@@ -41,7 +42,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [setChannelKill, setChannelTrim, setCrossfade]) fn.mockClear();
+  for (const fn of [setChannelBand, setChannelKill, setChannelTrim, setCrossfade]) fn.mockClear();
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
@@ -190,4 +191,29 @@ it("reports hard trim mute and clears it when the strip goes away", async () => 
   onTrimMute.mockClear();
   render({}, false);
   expect(onTrimMute).toHaveBeenCalledWith("a", false);
+});
+
+it("adjusts individual EQ bands and returns them to unity on reset and layout change", async () => {
+  await mount({});
+  for (const deck of ["a", "b"]) {
+    for (const band of ["low", "mid", "high"]) {
+      const label = `Deck ${deck.toUpperCase()} ${band} EQ`;
+      const knob = host.querySelector<HTMLElement>(`[aria-label="${label}"]`)!;
+      Object.defineProperty(knob, "setPointerCapture", { value: vi.fn() });
+      act(() => {
+        knob.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: 60 }));
+        knob.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientY: 30 }));
+        knob.dispatchEvent(new MouseEvent("lostpointercapture", { bubbles: true }));
+      });
+      await act(async () => {});
+      expect(setChannelBand).toHaveBeenLastCalledWith(deck, band, 0.75);
+      act(() => { knob.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })); });
+      await act(async () => {});
+      expect(setChannelBand).toHaveBeenLastCalledWith(deck, band, 0.5);
+    }
+  }
+  setChannelBand.mockClear();
+  render({}, false);
+  await act(async () => {});
+  expect(setChannelBand).toHaveBeenCalledWith("b", "high", 0.5);
 });

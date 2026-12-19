@@ -1,19 +1,3 @@
-/**
- * The mixer strip: a gain and three kill buttons per deck, and the crossfader
- * between them.
- *
- * Every size and colour here was measured off the two-player capture by
- * scanning its pixels — the strip is 48pt wide, the kill buttons 36×15 on a
- * 20pt pitch, the fader 53pt of travel with a 28×3 handle. See the `mixer*`
- * tokens.
- *
- * It exists only where there are two decks, which is what rekordbox does: the
- * one-player layout has no mixer and no crossfader, and a deck nobody has
- * touched a fader for plays at the level of its file.
- *
- * Nothing here holds audio state of its own. The engine owns the strip — see
- * `crates/rbl-deck/src/mixer.rs` — and these are the knobs that reach it.
- */
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type { DeckId, EqBand } from "@/ipc/types";
@@ -35,6 +19,7 @@ const BANDS: ReadonlyArray<{ id: EqBand; label: string }> = [
 
 /** The knob's travel in pixels: a full sweep is this far under the pointer. */
 const KNOB_TRAVEL = 120;
+const EQ_UNITY = 0.5;
 
 /**
  * How close to the middle the crossfader snaps.
@@ -61,6 +46,7 @@ function flatten(deck: DeckId) {
     const backend = await getBackend();
     await Promise.all([
       backend.setChannelTrim(deck, 1),
+      ...BANDS.map((band) => backend.setChannelBand(deck, band.id, EQ_UNITY)),
       ...BANDS.map((band) => backend.setChannelKill(deck, band.id, false)),
     ]);
   })().catch(() => {});
@@ -73,7 +59,66 @@ function trimLabel(trim: number): string {
   return `${db > 0 ? "+" : ""}${db.toFixed(1)}dB`;
 }
 
-/** One deck's half of the strip: the gain block and the three kill buttons. */
+function Knob({ label, value, max, text, onChange }: {
+  label: string;
+  value: number;
+  max: number;
+  text: string;
+  onChange: (value: number) => void;
+}) {
+  const drag = useRef<{ y: number; from: number } | null>(null);
+  const change = (next: number) => onChange(Math.min(Math.max(next, 0), max));
+  return (
+    <div
+      className={styles.knob}
+      role="slider"
+      tabIndex={0}
+      aria-label={label}
+      aria-orientation="vertical"
+      aria-valuemin={0}
+      aria-valuemax={max}
+      aria-valuenow={Number(value.toFixed(3))}
+      aria-valuetext={text}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        drag.current = { y: event.clientY, from: value };
+      }}
+      onPointerMove={(event) => {
+        const start = drag.current;
+        if (start) change(start.from + (start.y - event.clientY) / KNOB_TRAVEL * max);
+      }}
+      onLostPointerCapture={() => { drag.current = null; }}
+      onDoubleClick={() => onChange(max / 2)}
+      onKeyDown={(event) => {
+        const step = max / 40;
+        if (event.key === "ArrowUp") change(value + step);
+        else if (event.key === "ArrowDown") change(value - step);
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <span className={styles.tick} style={{ rotate: `${value / max * 300 - 150}deg` }} aria-hidden />
+    </div>
+  );
+}
+
+function EqKnob({ deck, band }: { deck: DeckId; band: EqBand }) {
+  const [position, setPosition] = useState(EQ_UNITY);
+  return (
+    <Knob
+      label={`Deck ${deck.toUpperCase()} ${band} EQ`}
+      value={position}
+      max={1}
+      text={position === EQ_UNITY ? "Flat" : `${Math.round(position * 100)}%`}
+      onChange={(next) => {
+        setPosition(next);
+        void getBackend().then(backend => backend.setChannelBand(deck, band, next)).catch(() => {});
+      }}
+    />
+  );
+}
+
 const Channel = memo(function Channel({
   deck, flipped, onTrimMute,
 }: {
@@ -84,7 +129,6 @@ const Channel = memo(function Channel({
 }) {
   const [trim, setTrim] = useState(1);
   const [killed, setKilled] = useState<ReadonlySet<EqBand>>(() => new Set());
-  const drag = useRef<{ y: number; from: number } | null>(null);
 
   // The strip starts flat, so the engine has to as well; and it is left flat,
   // because the layouts without a strip have nothing to show a kill with.
@@ -145,59 +189,10 @@ const Channel = memo(function Channel({
     return () => window.removeEventListener("keydown", onKey);
   }, [deck, overrides, platform]);
 
-  const onKnobDown = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      event.currentTarget.setPointerCapture(event.pointerId);
-      drag.current = { y: event.clientY, from: trim };
-    },
-    [trim],
-  );
-
-  const onKnobMove = useCallback(
-    (event: React.PointerEvent<HTMLDivElement>) => {
-      const from = drag.current;
-      if (!from) return;
-      // Up is louder, which is the direction the knob turns.
-      const moved = (from.y - event.clientY) / KNOB_TRAVEL;
-      send(Math.min(Math.max(from.from + moved * 2, 0), 2));
-    },
-    [send],
-  );
-
-  const onKnobUp = useCallback(() => {
-    drag.current = null;
-  }, []);
-
   const gain = (
     <div className={styles.gain}>
       <span className={styles.readout}>{trimLabel(trim)}</span>
-      <div
-        className={styles.knob}
-        role="slider"
-        tabIndex={0}
-        aria-label={`Deck ${deck.toUpperCase()} gain`}
-        aria-valuemin={0}
-        aria-valuemax={2}
-        aria-valuenow={Number(trim.toFixed(2))}
-        aria-valuetext={trimLabel(trim)}
-        onPointerDown={onKnobDown}
-        onPointerMove={onKnobMove}
-        onPointerUp={onKnobUp}
-        onPointerCancel={onKnobUp}
-        onDoubleClick={() => send(1)}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowUp") send(Math.min(trim + 0.05, 2));
-          if (event.key === "ArrowDown") send(Math.max(trim - 0.05, 0));
-        }}
-      >
-        {/* The tick, at the angle the gain is at: 0 points down-left, unity
-            straight up, and the top of the travel down-right. */}
-        <span
-          className={styles.tick}
-          style={{ rotate: `${(trim / 2) * 300 - 150}deg` }}
-          aria-hidden
-        />
-      </div>
+      <Knob label={`Deck ${deck.toUpperCase()} gain`} value={trim} max={2} text={trimLabel(trim)} onChange={send} />
       {/* Auto Gain, which is what rekordbox's A-GAIN means. The knob is the
           trim until there is an analysed gain to switch it to. */}
       <span className={styles.caption}>A-GAIN</span>
@@ -207,16 +202,18 @@ const Channel = memo(function Channel({
   const bands = (
     <div className={styles.bands}>
       {BANDS.map((band) => (
-        <button
-          key={band.id}
-          type="button"
-          className={styles.band}
-          aria-pressed={killed.has(band.id)}
-          data-killed={killed.has(band.id) || undefined}
-          onClick={() => toggle(band.id)}
-        >
-          {band.label}
-        </button>
+        <div className={styles.bandRow} key={band.id}>
+          <EqKnob deck={deck} band={band.id} />
+          <button
+            type="button"
+            className={styles.band}
+            aria-pressed={killed.has(band.id)}
+            data-killed={killed.has(band.id) || undefined}
+            onClick={() => toggle(band.id)}
+          >
+            {band.label}
+          </button>
+        </div>
       ))}
     </div>
   );

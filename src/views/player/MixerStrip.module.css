@@ -1,10 +1,6 @@
-/* Every size and colour is a token measured off the two-player capture by
-   scanning its pixels — see the `mixer*` entries in design/tokens/theme.json,
-   each of which carries the pixel range it came from. */
-
 .strip {
   position: relative;
-  width: var(--s-mixer-strip-w);
+  width: calc(var(--s-mixer-strip-w) + var(--s-mixer-knob-size) + var(--s-mixer-band-gap));
   flex: none;
   background: var(--c-panel);
   color: var(--c-text);
@@ -71,7 +67,18 @@
 .bands {
   display: flex;
   flex-direction: column;
+  gap: 2px;
+}
+
+.bandRow {
+  display: flex;
+  align-items: center;
   gap: var(--s-mixer-band-gap);
+}
+
+.bandRow .knob {
+  background: var(--c-mixer-band);
+  border-color: var(--c-raised);
 }
 
 .band {
