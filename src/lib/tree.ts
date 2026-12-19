@@ -50,18 +50,20 @@ export function createdNode(
  * command goes: `parent` as `parentFor` has it, and `index` among that
  * parent's children, `undefined` meaning last.
  *
- * [OBS static] rekordbox 7.2.19 `treeMessageAddItem`: a node that can hold
- * items (a folder, or the Playlists heading) takes the new one as its last
- * child; a playlist or intelligent playlist takes it directly after itself,
- * among its siblings. Device coverage UNKNOWN. (rekordbox also steps over a
- * Cue Analysis playlist right after the selection; this tree has none.)
+ * A node that can hold items (a folder, or the Playlists heading) takes the
+ * new one as its first child [OBS: a user's library and rekordbox 7's
+ * backups of it, 2026-12-19: the playlists rekordbox made stand newest first
+ * under the Playlists heading, and making one renumbered all its siblings].
+ * A static reading of rekordbox 7.2.19's `treeMessageAddItem` had taken it
+ * to go last. A playlist or intelligent playlist takes it directly after
+ * itself, among its siblings [OBS static, the same function; the backups
+ * hold playlists directly below the ones they were made from]. Device
+ * coverage UNKNOWN. (rekordbox also steps over a Cue Analysis playlist right
+ * after the selection; this tree has none.)
  */
-export function insertionFor(
-  nodes: readonly TreeNode[],
-  node: TreeNode,
-): { parent: string; index: number | undefined } {
+export function insertionFor(nodes: readonly TreeNode[], node: TreeNode) {
   const parent = parentFor(nodes, node);
-  if (node.kind === "folder" || node.kind === "collection") return { parent, index: undefined };
+  if (node.kind === "folder" || node.kind === "collection") return { parent, index: 0 };
   const at = childrenOf(nodes, parent).findIndex((n) => n.id === node.id);
   return { parent, index: at < 0 ? undefined : at + 1 };
 }

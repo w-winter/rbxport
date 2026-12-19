@@ -97,6 +97,25 @@ test("a playlist made from another's menu lands in the same folder, empty", asyn
   await expect(rows(page)).toHaveCount(0);
 });
 
+test("a playlist made from a folder's menu, or the Playlists heading's, goes first in it", async ({ page }) => {
+  await open(page);
+  const labels = () => page.getByRole("treeitem").evaluateAll((rows) =>
+    rows.map((row) => row.querySelector("span[class*='label']")?.textContent ?? ""));
+  const after = async (heading: string) => {
+    const names = await labels();
+    return names[names.indexOf(heading) + 1];
+  };
+
+  await chooseFromTreeMenu(page, item(page, "CURRENT"), "Create New Playlist");
+  await expect(page.getByRole("contentinfo")).toContainText("Created New playlist.");
+  await expect.poll(() => after("CURRENT")).toBe("New playlist");
+
+  const menu = await openCollectionMenu(page);
+  await menu.getByRole("menuitem", { name: "Create New Folder" }).click();
+  await page.getByRole("textbox", { name: "Rename New folder" }).press("Enter");
+  await expect.poll(() => after("Playlists")).toBe("New folder");
+});
+
 test("a folder made from a folder's menu goes inside it", async ({ page }) => {
   await open(page);
   const folder = item(page, "CURRENT");

@@ -463,13 +463,13 @@ describe("insertionFor (#513)", () => {
   ];
   const by = (id: string) => nodes.find((n) => n.id === id)!;
 
-  it("a folder takes the new node last", () => {
-    expect(insertionFor(nodes, by("gigs"))).toEqual({ parent: "gigs", index: undefined });
-    expect(insertionFor(nodes, by("inner"))).toEqual({ parent: "inner", index: undefined });
+  it("a folder takes the new node first", () => {
+    expect(insertionFor(nodes, by("gigs"))).toEqual({ parent: "gigs", index: 0 });
+    expect(insertionFor(nodes, by("inner"))).toEqual({ parent: "inner", index: 0 });
   });
 
-  it("the Playlists heading takes it last at the root", () => {
-    expect(insertionFor(nodes, by("playlists"))).toEqual({ parent: TREE_ROOT, index: undefined });
+  it("the Playlists heading takes it first at the root", () => {
+    expect(insertionFor(nodes, by("playlists"))).toEqual({ parent: TREE_ROOT, index: 0 });
   });
 
   it("a playlist or intelligent playlist takes it directly after itself", () => {
