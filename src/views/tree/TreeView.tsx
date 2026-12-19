@@ -9,7 +9,8 @@ import { SearchField } from "@/components/SearchField";
 import { TREE_SEARCH_OPTIONS } from "@/lib/search";
 
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { TREE_ROOT, type SortItemsBy, type TreeNode } from "@/ipc/types";
+import { TREE_ROOT, type SortItemsOrder, type TreeNode } from "@/ipc/types";
+import { isSortItemsAction, SORT_ITEMS_ORDERS } from "@/lib/sortItems";
 import styles from "./TreeView.module.css";
 import { DeviceIcon, EjectIcon, FolderIcon, HistoryIcon, ListIcon, NoteIcon, SmartListIcon } from "@/components/icons";
 import { ContextMenu } from "@/components/ContextMenu";
@@ -464,11 +465,11 @@ export interface TreeViewProps {
   /** Add Artwork on a playlist or folder. */
   onAddArtwork?: (node: TreeNode) => void;
   /**
-   * Sort Items: a folder's, or the Playlists heading's, children put in the
-   * order `by` names. `searching` is true when it was asked for over the
-   * tree's search results, which rekordbox refuses.
+   * Sort Items: a folder's, or the Playlists heading's, children put in
+   * `order`. `searching` is true when it was asked for over the tree's
+   * search results, which rekordbox refuses.
    */
-  onSortItems?: (folder: TreeNode, by: SortItemsBy, searching?: boolean) => void;
+  onSortItems?: (folder: TreeNode, order: SortItemsOrder, searching?: boolean) => void;
   /** Add To Shortcut: the rail takes the node as a button of its own. */
   onAddToShortcut?: (node: TreeNode) => void;
   /** The rail's shortcut buttons, what opens one, and what deletes one. */
@@ -563,9 +564,9 @@ export const TreeView = memo(function TreeView({
     run(selectedNode);
     return true;
   };
-  const sortSelected = (by: SortItemsBy) => () => {
+  const sortSelected = (order: SortItemsOrder) => () => {
     if (!onSortItems || (selectedNode?.kind !== "folder" && selectedNode?.kind !== "collection")) return false;
-    onSortItems(selectedNode, by, searched);
+    onSortItems(selectedNode, order, searched);
     return true;
   };
   const onFileExport = onExportFile && ((format: "m3u8" | "txt") => {
@@ -576,9 +577,12 @@ export const TreeView = memo(function TreeView({
   useCommands({
     // Menu and key dispatch follow the focused tree or its paired list.
     // Keep search ownership here even when its results are no longer focused.
-    sortItems: sortSelected("name"),
-    sortItemsByModified: sortSelected("modified"),
-    sortItemsByCreated: sortSelected("created"),
+    sortItems: sortSelected(SORT_ITEMS_ORDERS.sortItems),
+    sortItemsByNameReversed: sortSelected(SORT_ITEMS_ORDERS.sortItemsByNameReversed),
+    sortItemsByModified: sortSelected(SORT_ITEMS_ORDERS.sortItemsByModified),
+    sortItemsByModifiedOldest: sortSelected(SORT_ITEMS_ORDERS.sortItemsByModifiedOldest),
+    sortItemsByCreated: sortSelected(SORT_ITEMS_ORDERS.sortItemsByCreated),
+    sortItemsByCreatedOldest: sortSelected(SORT_ITEMS_ORDERS.sortItemsByCreatedOldest),
     exportPlaylist: ({ target, subject }) => {
       const node = subject === undefined ? selectedNode : nodes.find(item => item.id === subject);
       if (!target || !onExport || !node || !(["playlist", "smartPlaylist", "folder", "collection"].includes(node.kind) || isHistorySession(nodes, node)) || (node.kind === "collection" && childrenOf(nodes, TREE_ROOT).length === 0) || !exportDevices?.some(item => item.id === target)) return false;
@@ -913,6 +917,10 @@ export const TreeView = memo(function TreeView({
               runCommand("exportPlaylist", { scope: side, target: action.slice("exportTo:".length), subject: menu.node.id });
               return;
             }
+            if (isSortItemsAction(action)) {
+              onSortItems?.(menu.node, SORT_ITEMS_ORDERS[action], searched);
+              return;
+            }
             switch (action) {
               case "exportM3u8":
                 onExportFile?.(menu.node, "m3u8");
@@ -940,15 +948,6 @@ export const TreeView = memo(function TreeView({
                 break;
               case "addToShortcut":
                 onAddToShortcut?.(menu.node);
-                break;
-              case "sortItems":
-                onSortItems?.(menu.node, "name", searched);
-                break;
-              case "sortItemsByModified":
-                onSortItems?.(menu.node, "modified", searched);
-                break;
-              case "sortItemsByCreated":
-                onSortItems?.(menu.node, "created", searched);
                 break;
               case "rename":
                 beginRename(menu.node);

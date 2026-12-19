@@ -146,7 +146,10 @@ describe("treeMenu", () => {
     const at = empty.findIndex((row) => row !== SEPARATOR && row.label === "Delete Folder");
     expect(empty.slice(at + 1, at + 3)).toEqual([SEPARATOR, { label: "Add To Shortcut", action: "addToShortcut" }]);
     const full = entriesOf(treeMenu("folder")).find((e) => e.label === "Sort Items");
-    expect(entriesOf(full?.items ?? []).map((e) => e.action)).toEqual(["sortItems", "sortItemsByModified", "sortItemsByCreated"]);
+    expect(entriesOf(full?.items ?? []).map((e) => e.action)).toEqual([
+      "sortItems", "sortItemsByNameReversed", "sortItemsByModified", "sortItemsByModifiedOldest",
+      "sortItemsByCreated", "sortItemsByCreatedOldest",
+    ]);
     expect(enabled(full ?? { label: "", action: null }, OPEN)).toBe(true);
   });
 

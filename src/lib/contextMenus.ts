@@ -1,4 +1,5 @@
 import type { CueTool } from "@/ipc/types";
+import { SORT_ITEMS_ORDERS, type SortItemsAction } from "./sortItems";
 
 /**
  * The two context menus, transcribed from rekordbox rather than designed.
@@ -53,9 +54,7 @@ export type TreeAction =
   | "rename"
   | "delete"
   | "addToShortcut"
-  | "sortItems"
-  | "sortItemsByModified"
-  | "sortItemsByCreated";
+  | SortItemsAction;
 
 /** The deck's ≡ menu: the choices it changes, and the one thing it does. */
 export type DeckAction =
@@ -277,12 +276,18 @@ export function treeMenu(
   // when `BrowseTreeViewItem::hasSubItem` @0x10011b3d0 is true, between
   // Delete Folder (Delete All on the heading) and Add To Shortcut, on both
   // menus].
-  // rekordbox's row sorts by name; its submenu here adds two date orders.
+  // rekordbox's row sorts by name A to Z; its submenu here adds Z to A and
+  // the date orders.
   const sortItems: MenuEntry<TreeAction> = {
     label: "Sort Items", action: null, submenu: true, items: [
       { label: "Name (A to Z)", action: "sortItems" },
+      { label: "Name (Z to A)", action: "sortItemsByNameReversed" },
+      SEPARATOR,
       { label: "Date Modified (Newest First)", action: "sortItemsByModified" },
+      { label: "Date Modified (Oldest First)", action: "sortItemsByModifiedOldest" },
+      SEPARATOR,
       { label: "Date Created (Newest First)", action: "sortItemsByCreated" },
+      { label: "Date Created (Oldest First)", action: "sortItemsByCreatedOldest" },
     ],
   };
   const sortRows: MenuRow<TreeAction>[] = hasChildren ? [sortItems, SEPARATOR] : [];
@@ -579,7 +584,7 @@ const WRITES: ReadonlySet<string> = new Set([
   "createSmartPlaylist",
   "editSmartPlaylist",
   "addArtwork",
-  "sortItems", "sortItemsByModified", "sortItemsByCreated",
+  ...Object.keys(SORT_ITEMS_ORDERS),
   "resetPlayCount",
   "copyHotToMemory", "copyMemoryToHot", "replaceCueComments",
   "removeFromPlaylist",

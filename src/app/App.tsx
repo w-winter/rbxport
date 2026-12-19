@@ -106,7 +106,7 @@ import type { LibraryQuestion } from "@/views/library/NewLibraryDialog";
 import type { QueueItem } from "@/lib/queue";
 import { TrackFilter } from "@/views/browser/TrackFilter";
 import { EMPTY_FILTER, toSpecFilter, type FilterState } from "@/lib/trackFilter";
-import type { AnalysisResult, DeviceImportMissing, DevicePlaylistEdit, DevicePlaylistImportPlan, FilterValues, LinkPeerSeen, LinkStatus, ListTotals, RelocateSearch, SmartRule, SortItemsBy, TrackLookups, UnanalysedTracks } from "@/ipc/types";
+import type { AnalysisResult, DeviceImportMissing, DevicePlaylistEdit, DevicePlaylistImportPlan, FilterValues, LinkPeerSeen, LinkStatus, ListTotals, RelocateSearch, SmartRule, SortItemsOrder, TrackLookups, UnanalysedTracks } from "@/ipc/types";
 import { statusBarListText } from "@/lib/format";
 import { RelocateWindow, type Search } from "@/views/library/RelocateProgress";
 import { autoRelocated, missingAmong, relocateSteps, relocateTracks } from "@/lib/relocate";
@@ -1991,15 +1991,15 @@ function AppBody() {
     [write],
   );
 
-  // Sort Items on a folder or the Playlists heading: its children in the
-  // order `by` names, one level, folders and playlists together, names by
+  // Sort Items on a folder or the Playlists heading: its children in
+  // `order`, one level, folders and playlists together, names by
   // the ICU collation rekordbox uses for the UI's language — all decided and
   // written by the backend as one Undo step [OBS static, rekordbox 7.2.19:
   // `TreeViewer::treeMessageSortItem` @0x10156621c, by name only]. While the
   // tree is searched rekordbox refuses it with its own message (the check
   // at @0x101566324).
   const sortItems = useCallback(
-    (folder: TreeNode, by: SortItemsBy, searching = false) => {
+    (folder: TreeNode, order: SortItemsOrder, searching = false) => {
       if (searching) {
         refuse(t("Playlist cannot be edited or deleted while searching."));
         return;
@@ -2011,7 +2011,7 @@ function AppBody() {
       const parent = folder.kind === "collection" ? TREE_ROOT : folder.id;
       if (childrenOf(tree, parent).length < 2) return;
       write(async (backend) => {
-        const history = await backend.edits.sortItems(parent, by, viewPrefs.locale);
+        const history = await backend.edits.sortItems(parent, order, viewPrefs.locale);
         setEditHistory(history);
         setLibraryEditHistory(history.undoLabel, history.redoLabel);
         return t("Sorted {name}.", { name: folder.kind === "collection" ? t("Playlists") : folder.name });

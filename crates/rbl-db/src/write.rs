@@ -91,7 +91,7 @@ pub mod auto_gain;
 pub mod mapped_paths;
 mod relocation;
 mod sort_items;
-pub use sort_items::SortBy;
+pub use sort_items::{SortBy, SortDirection};
 pub use relocation::{rekordbox_folder_path, relocation_identity, relocation_path_key, TrackRelocation};
 
 use std::path::{Path, PathBuf};
@@ -1656,9 +1656,9 @@ impl Writer {
     }
 
     /// Sort Items: puts the direct children of a folder, or of the top of
-    /// the tree (`ROOT`), in the order `by` gives them, and keeps both orders
-    /// for undo. Names are compared with `compare_names`, which also orders
-    /// equal dates.
+    /// the tree (`ROOT`), in the order `by` and `direction` give them, and
+    /// keeps both orders for undo. Names are compared with `compare_names`,
+    /// which also orders equal dates.
     ///
     /// rekordbox sorts one level, playlists and folders together, and
     /// writes the whole new order in one go [OBS static, rekordbox 7.2.19
@@ -1677,6 +1677,7 @@ impl Writer {
         &mut self,
         parent: &str,
         by: SortBy,
+        direction: SortDirection,
         compare_names: impl FnMut(&str, &str) -> std::cmp::Ordering,
     ) -> Result<(Changed, PlaylistSort)> {
         self.prepare()?;
@@ -1684,7 +1685,7 @@ impl Writer {
         let tx = self.library.connection_mut()
             .transaction_with_behavior(TransactionBehavior::Immediate)?;
         refuse_unless_folder(&tx, parent)?;
-        let (before, after) = sort_items::child_orders(&tx, parent, by, compare_names)?;
+        let (before, after) = sort_items::child_orders(&tx, parent, by, direction, compare_names)?;
         let edit = PlaylistSort { parent: parent.to_owned(), before, after };
         if edit.is_empty() {
             return Ok((Changed { rows: 0, usn: 0 }, edit));

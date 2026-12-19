@@ -8,7 +8,7 @@
 use std::cmp::Ordering;
 
 use rbl_db::fixture::{self, Shape};
-use rbl_db::write::{SortBy, Writer, ROOT};
+use rbl_db::write::{SortBy, SortDirection::{Ascending, Descending}, Writer, ROOT};
 use rbl_db::DbError;
 use rusqlite::params;
 
@@ -95,7 +95,7 @@ impl Fixture {
 fn sorts_one_level_with_folders_and_playlists_together() {
     let mut f = fixture();
     let (home, bravo) = f.unsorted_folder();
-    let (changed, edit) = f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).unwrap();
+    let (changed, edit) = f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).unwrap();
     assert!(!edit.is_empty());
     assert_eq!(changed.rows, 4);
     // rekordbox's sorter compares names only: the folder Bravo sorts among
@@ -113,7 +113,7 @@ fn sorts_the_top_of_the_tree() {
     let mut f = fixture();
     f.writer.create_playlist("zz last", ROOT).unwrap();
     f.writer.create_playlist("AA first", ROOT).unwrap();
-    f.writer.sort_children_with_undo(ROOT, SortBy::Name, by_name).unwrap();
+    f.writer.sort_children_with_undo(ROOT, SortBy::Name, Ascending, by_name).unwrap();
     let names = f.names(ROOT);
     let mut expected = names.clone();
     expected.sort_by(|a, b| by_name(a, b));
@@ -126,14 +126,14 @@ fn sorts_the_top_of_the_tree() {
 fn sorting_a_sorted_folder_again_writes_nothing() {
     let mut f = fixture();
     let (home, _) = f.unsorted_folder();
-    f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).unwrap();
+    f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).unwrap();
     let order = f.children(&home);
     let usns: Vec<i64> = {
         let mut stmt = f.conn().prepare("SELECT rb_local_usn FROM djmdPlaylist WHERE ParentID = ?1 ORDER BY ID").unwrap();
         stmt.query_map(params![home], |r| r.get(0)).unwrap().filter_map(Result::ok).collect()
     };
 
-    let (changed, again) = f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).unwrap();
+    let (changed, again) = f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).unwrap();
     assert!(again.is_empty(), "a sorted folder has nothing to undo");
     assert_eq!(changed.rows, 0);
     assert_eq!(f.children(&home), order);
@@ -151,7 +151,7 @@ fn equal_names_keep_the_order_they_had() {
     let b = f.writer.create_playlist("b", &home).unwrap();
     let first = f.writer.create_playlist("Same", &home).unwrap();
     let second = f.writer.create_playlist("same", &home).unwrap();
-    f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).unwrap();
+    f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).unwrap();
     assert_eq!(f.children(&home), [b, first, second]);
 }
 
@@ -160,7 +160,7 @@ fn undo_puts_the_old_order_back_and_redo_sorts_again() {
     let mut f = fixture();
     let (home, _) = f.unsorted_folder();
     let before = f.children(&home);
-    let (_, edit) = f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).unwrap();
+    let (_, edit) = f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).unwrap();
     let after = f.children(&home);
 
     f.writer.undo_sort(&edit).unwrap();
@@ -174,7 +174,7 @@ fn undo_puts_the_old_order_back_and_redo_sorts_again() {
 fn undo_is_refused_once_the_folder_holds_something_else() {
     let mut f = fixture();
     let (home, _) = f.unsorted_folder();
-    let (_, edit) = f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).unwrap();
+    let (_, edit) = f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).unwrap();
     let extra = f.writer.create_playlist("added later", &home).unwrap();
     let now = f.children(&home);
 
@@ -187,8 +187,8 @@ fn undo_is_refused_once_the_folder_holds_something_else() {
 fn only_a_folder_or_the_top_can_be_sorted() {
     let mut f = fixture();
     let playlist = f.writer.create_playlist("Just a list", ROOT).unwrap();
-    assert!(matches!(f.writer.sort_children_with_undo(&playlist, SortBy::Name, by_name), Err(DbError::WriteRefused(_))));
-    assert!(matches!(f.writer.sort_children_with_undo("999999999", SortBy::Name, by_name), Err(DbError::WriteRefused(_))));
+    assert!(matches!(f.writer.sort_children_with_undo(&playlist, SortBy::Name, Ascending, by_name), Err(DbError::WriteRefused(_))));
+    assert!(matches!(f.writer.sort_children_with_undo("999999999", SortBy::Name, Ascending, by_name), Err(DbError::WriteRefused(_))));
 }
 
 #[test]
@@ -210,7 +210,7 @@ fn a_failure_part_way_leaves_the_old_order() {
         ))
         .unwrap();
 
-    assert!(f.writer.sort_children_with_undo(&home, SortBy::Name, by_name).is_err());
+    assert!(f.writer.sort_children_with_undo(&home, SortBy::Name, Ascending, by_name).is_err());
     assert_eq!(f.children(&home), before);
     assert_eq!(f.seqs(&home), seqs);
 }
@@ -252,19 +252,32 @@ fn dated_folder(f: &mut Fixture) -> String {
 }
 
 #[test]
-fn date_modified_puts_what_last_changed_inside_first() {
+fn date_modified_runs_from_what_last_changed_inside() {
     let mut f = fixture();
     let home = dated_folder(&mut f);
-    f.writer.sort_children_with_undo(&home, SortBy::Modified, by_name).unwrap();
+    f.writer.sort_children_with_undo(&home, SortBy::Modified, Descending, by_name).unwrap();
     // A track taken out counts as much as one put in; a folder is as recent
     // as anything under it; one with nothing filed since is as old as it is.
     assert_eq!(f.names(&home), ["shelf", "removed", "added", "quiet", "smart"]);
+    f.writer.sort_children_with_undo(&home, SortBy::Modified, Ascending, by_name).unwrap();
+    assert_eq!(f.names(&home), ["smart", "quiet", "added", "removed", "shelf"]);
 }
 
 #[test]
-fn date_created_puts_the_newest_first_and_equal_dates_in_name_order() {
+fn date_created_runs_either_way_with_equal_dates_in_name_order() {
     let mut f = fixture();
     let home = dated_folder(&mut f);
-    f.writer.sort_children_with_undo(&home, SortBy::Created, by_name).unwrap();
+    f.writer.sort_children_with_undo(&home, SortBy::Created, Descending, by_name).unwrap();
     assert_eq!(f.names(&home), ["quiet", "smart", "added", "removed", "shelf"]);
+    // Oldest first, equal dates still in name order.
+    f.writer.sort_children_with_undo(&home, SortBy::Created, Ascending, by_name).unwrap();
+    assert_eq!(f.names(&home), ["shelf", "added", "removed", "smart", "quiet"]);
+}
+
+#[test]
+fn name_descending_runs_z_to_a() {
+    let mut f = fixture();
+    let (home, _) = f.unsorted_folder();
+    f.writer.sort_children_with_undo(&home, SortBy::Name, Descending, by_name).unwrap();
+    assert_eq!(f.names(&home), ["delta", "Charlie", "Bravo", "alpha"]);
 }

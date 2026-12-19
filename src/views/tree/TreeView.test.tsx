@@ -208,10 +208,10 @@ describe("TreeView scoped Sort Items", () => {
       <TreeView nodes={[folder, child]} selectedId={folder.id} onSelect={() => {}} onSortItems={sub} side="sub" />
     </>));
     act(() => { expect(runCommand("sortItems", { scope: "sub" })).toBe(true); });
-    expect(sub).toHaveBeenCalledExactlyOnceWith(folder, "name", false);
+    expect(sub).toHaveBeenCalledExactlyOnceWith(folder, { by: "name", direction: "ascending" }, false);
     expect(main).not.toHaveBeenCalled();
-    act(() => { expect(runCommand("sortItemsByCreated", { scope: "main" })).toBe(true); });
-    expect(main).toHaveBeenCalledExactlyOnceWith(folder, "created", false);
+    act(() => { expect(runCommand("sortItemsByCreatedOldest", { scope: "main" })).toBe(true); });
+    expect(main).toHaveBeenCalledExactlyOnceWith(folder, { by: "created", direction: "ascending" }, false);
     expect(runCommand("sortItems")).toBe(false);
   });
 

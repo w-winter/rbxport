@@ -15,7 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use rbl_db::fixture::{self, playlist_id, track_id, Shape};
-use rbl_db::write::{SortBy, ROOT};
+use rbl_db::write::{SortBy, SortDirection, ROOT};
 use rbl_db::{Library as Db, OpenMode};
 use rbl_deck::{NullSink, Sink};
 use rbxport_lib::commands;
@@ -4296,12 +4296,12 @@ fn sort_items_orders_a_folder_as_one_undo_step() {
     };
     assert_eq!(children(&s), ["delta", "Bravo", "alpha", "Écho", "echo"]);
 
-    let sorted = run(commands::sort_playlist_items(s.handle(), s.state(), folder.id.clone(), Some("en".into()), SortBy::Name)).unwrap();
+    let sorted = run(commands::sort_playlist_items(s.handle(), s.state(), folder.id.clone(), Some("en".into()), SortBy::Name, SortDirection::Ascending)).unwrap();
     assert_eq!(sorted.undo_label.as_deref(), Some("Sort Items"));
     assert_eq!(children(&s), ["alpha", "Bravo", "delta", "echo", "Écho"]);
 
     // Already in order: nothing new to undo.
-    let again = run(commands::sort_playlist_items(s.handle(), s.state(), folder.id.clone(), Some("en".into()), SortBy::Name)).unwrap();
+    let again = run(commands::sort_playlist_items(s.handle(), s.state(), folder.id.clone(), Some("en".into()), SortBy::Name, SortDirection::Ascending)).unwrap();
     assert_eq!(again.undo_label.as_deref(), Some("Sort Items"));
     let undone = run(commands::undo_edit(s.handle(), s.state())).unwrap();
     assert_eq!(children(&s), ["delta", "Bravo", "alpha", "Écho", "echo"], "one undo puts the whole order back");
@@ -4311,7 +4311,7 @@ fn sort_items_orders_a_folder_as_one_undo_step() {
 
     // A playlist is not a folder.
     let alpha = s.node("alpha");
-    assert!(run(commands::sort_playlist_items(s.handle(), s.state(), alpha.id, None, SortBy::Name)).is_err());
+    assert!(run(commands::sort_playlist_items(s.handle(), s.state(), alpha.id, None, SortBy::Name, SortDirection::Ascending)).is_err());
 }
 
 // ---------------------------------------------------------------- cue undo (#504)

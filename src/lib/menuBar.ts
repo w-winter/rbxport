@@ -81,8 +81,11 @@ export const MENU_BAR_ITEMS: readonly MenuBarItem[] = [
   { id: "export-playlist", action: "exportPlaylist", owner: "tree", writes: false },
   { id: "show-in-finder", action: "showInFinder", owner: "list", writes: false },
   { id: "sort-items-by-name", action: "sortItems", owner: "tree", writes: true },
+  { id: "sort-items-by-name-reversed", action: "sortItemsByNameReversed", owner: "tree", writes: true },
   { id: "sort-items-by-modified", action: "sortItemsByModified", owner: "tree", writes: true },
+  { id: "sort-items-by-modified-oldest", action: "sortItemsByModifiedOldest", owner: "tree", writes: true },
   { id: "sort-items-by-created", action: "sortItemsByCreated", owner: "tree", writes: true },
+  { id: "sort-items-by-created-oldest", action: "sortItemsByCreatedOldest", owner: "tree", writes: true },
   { id: "renumber-track-order", action: "renumberTrackOrder", owner: "list", writes: true },
 ];
 
@@ -217,9 +220,13 @@ export function menuBarEnabled({ focus, lists, trees, has }: MenuBarInput): Reco
   // the search refusal for every entry point.
   const sortable = (kind === "folder" || kind === "collection") && tree?.hasChildren === true;
   live("sort-items-by-name", sortable);
+  live("sort-items-by-name-reversed", sortable);
   live("sort-items-by-modified", sortable);
+  live("sort-items-by-modified-oldest", sortable);
   live("sort-items-by-created", sortable);
-  out["sort-items"] = out["sort-items-by-name"] || out["sort-items-by-modified"] || out["sort-items-by-created"] === true;
+  live("sort-items-by-created-oldest", sortable);
+  out["sort-items"] = out["sort-items-by-name"] || out["sort-items-by-name-reversed"] || out["sort-items-by-modified"] ||
+    out["sort-items-by-modified-oldest"] || out["sort-items-by-created"] || out["sort-items-by-created-oldest"] === true;
   // Renumber Track Order, 0x500e: a playlist that is not intelligent, whose
   // list is the one that renumbers.
   live("renumber-track-order", kind === "playlist");

@@ -541,14 +541,20 @@ const PLAYLIST_MENU: &[Row] = &[
     Row::Separator,
     Row::Item("delete-playlist", "Delete Playlist"),
     Row::Separator,
-    // rekordbox's Sort Items sorts by name; this app adds two date orders.
+    // rekordbox's Sort Items sorts by name A to Z; this app adds Z to A and
+    // the date orders.
     Row::Sub(
         "sort-items",
         "Sort Items",
         &[
             Row::Item("sort-items-by-name", "Name (A to Z)"),
+            Row::Item("sort-items-by-name-reversed", "Name (Z to A)"),
+            Row::Separator,
             Row::Item("sort-items-by-modified", "Date Modified (Newest First)"),
+            Row::Item("sort-items-by-modified-oldest", "Date Modified (Oldest First)"),
+            Row::Separator,
             Row::Item("sort-items-by-created", "Date Created (Newest First)"),
+            Row::Item("sort-items-by-created-oldest", "Date Created (Oldest First)"),
         ],
     ),
     Row::Item("renumber-track-order", "Renumber Track Order"),
@@ -919,8 +925,13 @@ mod tests {
                 "-",
                 "sort-items",
                 "sort-items-by-name",
+                "sort-items-by-name-reversed",
+                "-",
                 "sort-items-by-modified",
+                "sort-items-by-modified-oldest",
+                "-",
                 "sort-items-by-created",
+                "sort-items-by-created-oldest",
                 "renumber-track-order",
                 "export-playlist-file",
                 "export-playlist-txt",

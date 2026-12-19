@@ -1448,15 +1448,28 @@ export interface Cue {
 export type CueTool = "copyHotToMemory" | "copyMemoryToHot" | "replaceCueComments";
 
 /**
- * The order Sort Items puts a folder's children in (`rbl_db::write::SortBy`):
- * - `name`: A to Z, rekordbox's own Sort Items.
- * - `modified`: the most recently changed first. A playlist changes when a
- *   track is added to it, removed from it or moved within it; until then it
- *   is as old as its creation, as an intelligent playlist always is. A
- *   folder is as recent as the newest thing under it.
- * - `created`: the most recently created first.
+ * What Sort Items compares a folder's children by (`rbl_db::write::SortBy`):
+ * - `name`: their names, rekordbox's own Sort Items.
+ * - `modified`: when each last changed. A playlist changes when a track is
+ *   added to it, removed from it or moved within it; until then it is as
+ *   old as its creation, as an intelligent playlist always is. A folder is
+ *   as recent as the newest thing under it.
+ * - `created`: when each was created.
  */
 export type SortItemsBy = "name" | "modified" | "created";
+
+/**
+ * Which way Sort Items runs (`rbl_db::write::SortDirection`): `ascending` is
+ * names A to Z and dates oldest first, `descending` the reverse. Equal dates
+ * fall back to names A to Z either way.
+ */
+export type SortDirection = "ascending" | "descending";
+
+/** An order Sort Items puts a folder's children in. */
+export interface SortItemsOrder {
+  by: SortItemsBy;
+  direction: SortDirection;
+}
 
 /** Which slot a new cue goes in: a memory cue, or a hot cue by its letter. */
 export type CueKind = "memory" | { hot: string };
@@ -2146,13 +2159,12 @@ export interface Edits {
   movePlaylist(id: string, parent: string, index?: number): Promise<EditHistoryState>;
   /**
    * Sort Items: the children of `folder` (`TREE_ROOT` for the Playlists
-   * heading) put in the order `by` names, one level, playlists and folders
-   * together. Names compare by the ICU collation rekordbox uses for
+   * heading) put in `order`, one level, playlists and folders together. Names compare by the ICU collation rekordbox uses for
    * `language` (a BCP 47 tag, the UI's language), which also orders equal
    * dates. One Undo step; a folder already in order is not written and
    * records nothing.
    */
-  sortItems(folder: string, by: SortItemsBy, language?: string): Promise<EditHistoryState>;
+  sortItems(folder: string, order: SortItemsOrder, language?: string): Promise<EditHistoryState>;
   deletePlaylist(id: string): Promise<EditHistoryState>;
   /** Exact confirmed local forest under the Playlists heading. */
   playlistDeletionContext(): Promise<string>;

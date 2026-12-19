@@ -150,17 +150,17 @@ describe("mock edits", () => {
       return out;
     };
     expect(await children()).toEqual(["Bravo", "delta", "élan", "alpha", "elan"]);
-    const history = await backend.edits.sortItems(folder.id, "name", "en");
+    const history = await backend.edits.sortItems(folder.id, { by: "name", direction: "ascending" }, "en");
     expect(history.undoLabel).toBe("Sort Items");
     expect(await children()).toEqual(["alpha", "Bravo", "delta", "elan", "élan"]);
     // The folder keeps what is inside it.
     const tree = await backend.playlistTree();
     expect(tree[tree.findIndex((n) => n.name === "Bravo") + 1]?.name).toBe("zulu");
     // Sorted already: nothing recorded.
-    expect((await backend.edits.sortItems(folder.id, "name", "en")).undoLabel).toBe("Sort Items");
+    expect((await backend.edits.sortItems(folder.id, { by: "name", direction: "ascending" }, "en")).undoLabel).toBe("Sort Items");
     await backend.edits.undoEdit();
     expect(await children()).toEqual(["Bravo", "delta", "élan", "alpha", "elan"]);
-    await expect(backend.edits.sortItems(tree.find((n) => n.name === "alpha")!.id, "name")).rejects.toThrow();
+    await expect(backend.edits.sortItems(tree.find((n) => n.name === "alpha")!.id, { by: "name", direction: "ascending" })).rejects.toThrow();
   });
 
   it("bumps the generation on every edit, as a real write does", async () => {

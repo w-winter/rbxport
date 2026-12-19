@@ -18,21 +18,32 @@ use std::cmp::Ordering;
 use rusqlite::{params, Connection};
 use serde::Deserialize;
 
-/// The order Sort Items puts a folder's children in. Folders and playlists
+/// What Sort Items compares a folder's children by. Folders and playlists
 /// are sorted together, one level down.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum SortBy {
-    /// By name, in the caller's collation: rekordbox's own Sort Items.
+    /// Their names, in the caller's collation: rekordbox's own Sort Items.
     Name,
-    /// The most recently changed first. A playlist changes when a track is
-    /// filed in it, taken out or moved within it, and is as old as its
-    /// creation until then; an intelligent playlist's rule edits and any
-    /// rename go unrecorded, so it is dated by its creation. A folder is as
-    /// recent as the newest thing under it, at any depth.
+    /// When each last changed. A playlist changes when a track is filed in
+    /// it, taken out or moved within it, and is as old as its creation until
+    /// then; an intelligent playlist's rule edits and any rename go
+    /// unrecorded, so it is dated by its creation. A folder is as recent as
+    /// the newest thing under it, at any depth.
     Modified,
-    /// The most recently created first.
+    /// When each was created.
     Created,
+}
+
+/// Which way Sort Items runs. Equal dates fall back to names A to Z either
+/// way, and equal names keep the order they had.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SortDirection {
+    /// Names A to Z, dates oldest first. rekordbox's own Sort Items.
+    Ascending,
+    /// Names Z to A, dates newest first.
+    Descending,
 }
 
 /// A child as the sort compares it.
@@ -44,13 +55,13 @@ struct Child {
 }
 
 /// `parent`'s live children, their ids in the order they stand and in the
-/// order `by` gives them. Equal names, or equal dates and names, keep the
-/// order they had: the sort is stable, and dates that tie fall back to
-/// `compare_names`.
+/// order `by` and `direction` give them. The sort is stable, and dates that
+/// tie fall back to `compare_names`.
 pub(super) fn child_orders(
     conn: &Connection,
     parent: &str,
     by: SortBy,
+    direction: SortDirection,
     mut compare_names: impl FnMut(&str, &str) -> Ordering,
 ) -> rusqlite::Result<(Vec<String>, Vec<String>)> {
     // `UNION`, not `UNION ALL`, so a loop in `ParentID` ends the walk.
@@ -81,13 +92,17 @@ pub(super) fn child_orders(
         .collect::<rusqlite::Result<_>>()?;
     let before = children.iter().map(|child| child.id.clone()).collect();
     let mut sorted = children;
+    let towards = |ordering: Ordering| match direction {
+        SortDirection::Ascending => ordering,
+        SortDirection::Descending => ordering.reverse(),
+    };
     match by {
-        SortBy::Name => sorted.sort_by(|a, b| compare_names(&a.name, &b.name)),
+        SortBy::Name => sorted.sort_by(|a, b| towards(compare_names(&a.name, &b.name))),
         SortBy::Modified => {
-            sorted.sort_by(|a, b| b.modified.cmp(&a.modified).then_with(|| compare_names(&a.name, &b.name)));
+            sorted.sort_by(|a, b| towards(a.modified.cmp(&b.modified)).then_with(|| compare_names(&a.name, &b.name)));
         }
         SortBy::Created => {
-            sorted.sort_by(|a, b| b.created.cmp(&a.created).then_with(|| compare_names(&a.name, &b.name)));
+            sorted.sort_by(|a, b| towards(a.created.cmp(&b.created)).then_with(|| compare_names(&a.name, &b.name)));
         }
     }
     Ok((before, sorted.into_iter().map(|child| child.id).collect()))

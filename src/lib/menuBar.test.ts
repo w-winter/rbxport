@@ -31,7 +31,10 @@ function enabled(
 // or, where marked, what `ListViewer::isActiveCommand` / `TreeViewer::
 // isActiveCommand` say [OBS static, rekordbox 7.2.19].
 /** Playlist > Sort Items and its three orders. */
-const SORT_ITEMS = ["sort-items", "sort-items-by-created", "sort-items-by-modified", "sort-items-by-name"];
+const SORT_ITEMS = [
+  "sort-items", "sort-items-by-created", "sort-items-by-created-oldest", "sort-items-by-modified",
+  "sort-items-by-modified-oldest", "sort-items-by-name", "sort-items-by-name-reversed",
+];
 
 describe("menuBarEnabled", () => {
   it("greys every item until a list or the tree has the focus", () => {

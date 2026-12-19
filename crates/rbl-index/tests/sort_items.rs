@@ -3,7 +3,7 @@
 #![allow(clippy::pedantic, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use rbl_db::fixture::{self, Shape};
-use rbl_db::write::{SortBy, Writer, ROOT};
+use rbl_db::write::{SortBy, SortDirection, Writer, ROOT};
 use rbl_index::collate::NameCollator;
 use rusqlite::params;
 
@@ -29,7 +29,7 @@ fn a_folder_takes_the_order_rekordboxs_collator_gives() {
     writer.create_folder("Archive", &home).unwrap();
 
     let collator = NameCollator::new(Some("en"));
-    let (_, edit) = writer.sort_children_with_undo(&home, SortBy::Name, |a, b| collator.compare(a, b)).unwrap();
+    let (_, edit) = writer.sort_children_with_undo(&home, SortBy::Name, SortDirection::Ascending, |a, b| collator.compare(a, b)).unwrap();
     assert!(!edit.is_empty());
     assert_eq!(
         names(&writer, &home),
@@ -37,7 +37,7 @@ fn a_folder_takes_the_order_rekordboxs_collator_gives() {
     );
 
     // Idempotent: a second sort finds it in order.
-    let (changed, again) = writer.sort_children_with_undo(&home, SortBy::Name, |a, b| collator.compare(a, b)).unwrap();
+    let (changed, again) = writer.sort_children_with_undo(&home, SortBy::Name, SortDirection::Ascending, |a, b| collator.compare(a, b)).unwrap();
     assert!(again.is_empty());
     assert_eq!(changed.rows, 0);
 }

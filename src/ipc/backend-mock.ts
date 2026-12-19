@@ -1277,7 +1277,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         redo: () => restoreTree(afterTree),
       });
     },
-    sortItems: async (folder, by, language) => {
+    sortItems: async (folder, order, language) => {
       // The Playlists heading's run, or a folder's, one level down.
       const at = folder === TREE_ROOT ? tree.findIndex((n) => n.kind === "collection") : tree.findIndex((n) => n.id === folder);
       const head = tree[at];
@@ -1292,12 +1292,14 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       // A block's date is its head's, or for Date Modified the newest of
       // everything in it: a folder is as recent as what is under it.
       const made = (id: string) => createdAt.get(id) ?? 0;
-      const dated = (block: TreeNode[]) => by === "created"
+      const dated = (block: TreeNode[]) => order.by === "created"
         ? made(block[0]?.id ?? "")
         : Math.max(...block.map((node) => Math.max(made(node.id), membership.changedAt.get(node.id) ?? 0)));
-      const sorted = by === "name"
-        ? [...blocks].sort(byName)
-        : [...blocks].sort((a, b) => dated(b) - dated(a) || byName(a, b));
+      // Equal dates fall back to names A to Z either way.
+      const towards = order.direction === "ascending" ? 1 : -1;
+      const sorted = order.by === "name"
+        ? [...blocks].sort((a, b) => towards * byName(a, b))
+        : [...blocks].sort((a, b) => towards * (dated(a) - dated(b)) || byName(a, b));
       if (sorted.every((block, i) => block === blocks[i])) return historyState();
       const before = treeSnapshot();
       tree.splice(at + 1, end - at - 1, ...sorted.flat());
