@@ -119,6 +119,20 @@ pub async fn track_details(
     .await
 }
 
+/// The track's stored Auto Gain as a linear amplitude, for the mixer's A-GAIN;
+/// `null` when it has none.
+#[tauri::command]
+pub async fn track_auto_gain(
+    state: State<'_, Arc<AppState>>,
+    track: String,
+) -> AppResult<Option<f32>> {
+    let state = Arc::clone(&state);
+    blocking("track_auto_gain", move || {
+        state.read_db(|db| db.auto_gain(&track)).map_err(write_error)
+    })
+    .await
+}
+
 fn details_dto(d: rbl_db::details::TrackDetails, has_artwork: bool) -> TrackDetailsDto {
     TrackDetailsDto {
         id: d.id,

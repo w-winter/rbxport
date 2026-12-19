@@ -1040,6 +1040,14 @@ function AppBody() {
     b: (id: LoadedTrack | null) => setLoadedTracks(ids => ids[1] === id ? ids : [ids[0] ?? null, id]),
   }), [setLoadedTracks]);
   const deckTrackIds = useMemo(() => [playerTrack?.id ?? null, playerTrackB?.id ?? null], [playerTrack?.id, playerTrackB?.id]);
+  // Only the library's own tracks have a stored Auto Gain for A-GAIN: not a
+  // stick's, and not a file the Explorer lists.
+  const libraryTrackA = playerTrack && !playerTrack.deviceSource && !isLooseId(playerTrack.id) ? playerTrack.id : null;
+  const libraryTrackB = playerTrackB && !playerTrackB.deviceSource && !isLooseId(playerTrackB.id) ? playerTrackB.id : null;
+  const mixerLoads = useMemo(() => ({
+    a: { track: libraryTrackA, load: loadIntents.a },
+    b: { track: libraryTrackB, load: loadIntents.b },
+  }), [libraryTrackA, libraryTrackB, loadIntents]);
   // With All Tracks hidden from the tree (View › Layout), the Playlists
   // heading lists the same collection.
   const openContainingPlaylist = useCallback((id: string | null) => {
@@ -3672,7 +3680,7 @@ function AppBody() {
           {/* Only with two decks. The one-player layout has no mixer and no
               crossfader, which is what rekordbox does — and what keeps a deck
               nobody has touched a fader for playing at the level of its file. */}
-          {deckCount(layout) > 1 ? <MixerStrip onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
+          {deckCount(layout) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
           <Player
             track={playerTrack}
             loadIntent={loadIntents.a}

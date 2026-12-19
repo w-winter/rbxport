@@ -36,6 +36,14 @@ impl AutoGainEdit {
     }
 }
 
+/// The inverse of [`encode_auto_gain`]: two stored halves as a linear
+/// amplitude, or `None` unless they make a positive finite binary32.
+#[must_use]
+pub fn decode_auto_gain(high: u16, low: u16) -> Option<f32> {
+    let gain = f32::from_bits((u32::from(high) << 16) | u32::from(low));
+    (gain.is_finite() && gain > 0.0).then_some(gain)
+}
+
 /// Convert finite decibels to the two unsigned 16-bit halves of a positive
 /// IEEE-754 binary32 linear amplitude. This is a storage limit, not a claimed
 /// rekordbox UI range. Nonfinite input, overflow and underflow-to-zero fail closed.

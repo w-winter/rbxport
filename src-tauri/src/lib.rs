@@ -812,6 +812,7 @@ pub fn run() {
             // The information panel: one track's full record, the lookup
             // lists its dropdowns offer, and the fields it may write.
             details::track_details,
+            details::track_auto_gain,
             details::selection_details,
             details::track_playlists,
             details::track_histories,

@@ -2871,8 +2871,8 @@ test("the mixer belongs to the two-deck layouts and to nothing else", async ({ p
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
   await expect(mixer).toBeVisible();
 
-  // Three kill buttons a deck, and a gain knob each.
-  await expect(mixer.getByRole("button")).toHaveCount(6);
+  // Three kill buttons and an A-GAIN switch a deck, and a gain knob each.
+  await expect(mixer.getByRole("button")).toHaveCount(8);
   await expect(mixer.getByRole("slider", { name: /gain/i })).toHaveCount(2);
 
   // A kill is a toggle, not a momentary: it stays on until it is pressed again.

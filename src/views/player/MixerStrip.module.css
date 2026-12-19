@@ -36,7 +36,17 @@
   font-variant-numeric: tabular-nums;
 }
 
-.caption { color: var(--c-mixer-label); }
+/* A-GAIN is a switch drawn as its label: dim while off, lit while on. */
+.caption {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-mixer-label);
+  font: inherit;
+  cursor: pointer;
+}
+.caption[data-on] { color: var(--c-accent); }
+.caption:focus-visible { outline: 1px solid var(--c-accent); }
 
 /* Barely above the panel it sits on, which is how the capture draws it: the
    only bright thing in the block is the tick. */

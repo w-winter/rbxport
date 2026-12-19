@@ -840,6 +840,7 @@ async function realBackend(): Promise<Backend> {
     filterValues: (spec) => invoke<FilterValues>("filter_values", { spec }),
     colorNames: (source) => invoke<string[]>("color_names", { path: source?.path ?? null, format: source?.format ?? null }),
     trackDetails: (trackId) => invoke<TrackDetails>("track_details", { track: trackId }),
+    trackAutoGain: (trackId) => invoke<number | null>("track_auto_gain", { track: trackId }),
     trackPlaylists: (trackId) => invoke<RelatedPlaylist[]>("track_playlists", { track: trackId }),
     trackHistories: (trackId) => invoke<RelatedPlaylist[]>("track_histories", { track: trackId }),
     selectionDetails: (trackIds) => invoke<SelectionDetails>("selection_details", { tracks: trackIds }),

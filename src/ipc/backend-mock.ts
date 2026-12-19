@@ -4165,6 +4165,13 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       const detail = detailsOf(row);
       return wait({ ...detail, dateCreatedLabel: formatShortDate(detail.dateCreated) });
     },
+    // An analysed track's stored Auto Gain: -1 to -6 dB by its place in the
+    // collection, so neighbouring tracks differ. An unanalysed one has none.
+    trackAutoGain: (trackId) => {
+      const index = all.findIndex((r) => r.id === trackId);
+      const row = all[index];
+      return wait(row && row.analysed !== 0 ? 10 ** ((-1 - (index % 6)) / 20) : null);
+    },
     trackPlaylists: (trackId) => {
       if (!ready) return notReady();
       // Folder names above a playlist, as the real command's `path` holds

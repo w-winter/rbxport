@@ -909,3 +909,37 @@ test("two-deck RST resets both zooms and never plays or pauses (#832)", async ({
   expect(await playing()).toBe(before);
   await expect(a.getByTestId("player-detail")).toBeVisible();
 });
+
+test("A-GAIN is off at first, works per deck, and sets the gain to each loaded track's stored value", async ({ page }) => {
+  const { a } = await twoPlayer(page, "", [3, 4]);
+  const mixer = page.getByRole("group", { name: "Mixer" });
+  const gainA = mixer.getByRole("slider", { name: "Deck A gain" });
+  const gainB = mixer.getByRole("slider", { name: "Deck B gain" });
+  const autoA = mixer.getByRole("button", { name: "Deck A A-GAIN" });
+  await expect(autoA).toHaveAttribute("aria-pressed", "false");
+  await expect(mixer.getByRole("button", { name: "Deck B A-GAIN" })).toHaveAttribute("aria-pressed", "false");
+  await expect(gainA).toHaveAttribute("aria-valuetext", "0.0dB");
+
+  // Turned on, it applies the loaded track's value at once, on its own deck only.
+  // The mock stores -1 to -6 dB on each analysed track.
+  await autoA.click();
+  await expect(autoA).toHaveAttribute("aria-pressed", "true");
+  await expect(gainA).toHaveAttribute("aria-valuetext", /^-[1-6]\.0dB$/);
+  const first = await gainA.getAttribute("aria-valuetext");
+  await expect(gainB).toHaveAttribute("aria-valuetext", "0.0dB");
+
+  // Each load takes the new track's value; the neighbouring row's differs.
+  const titles = page.locator('[role="gridcell"][data-col="title"]');
+  await titles.nth(4).dblclick();
+  await expect(a.getByTestId("player-title")).toContainText(await titles.nth(4).innerText());
+  await expect(gainA).toHaveAttribute("aria-valuetext", /^-[1-6]\.0dB$/);
+  await expect(gainA).not.toHaveAttribute("aria-valuetext", first ?? "");
+
+  // Off, a load leaves the knob where it is.
+  await autoA.click();
+  await gainA.dblclick();
+  await expect(gainA).toHaveAttribute("aria-valuetext", "0.0dB");
+  await titles.nth(3).dblclick();
+  await expect(a.getByTestId("player-title")).toContainText(await titles.nth(3).innerText());
+  await expect(gainA).toHaveAttribute("aria-valuetext", "0.0dB");
+});

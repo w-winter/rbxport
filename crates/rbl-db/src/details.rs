@@ -349,7 +349,31 @@ pub fn track_details(conn: &Connection, id: &str) -> Result<Option<TrackDetails>
     Ok(Some(details))
 }
 
+/// A track's stored Auto Gain as a linear amplitude (docs/reference/auto-gain.md),
+/// or `None` when it has no live mixer row, more than one, or halves that do not
+/// decode to a positive finite value.
+pub fn auto_gain(conn: &Connection, id: &str) -> Result<Option<f32>> {
+    let mut statement = conn.prepare(
+        "SELECT GainHigh, GainLow FROM djmdMixerParam WHERE ContentID = ?1 AND rb_local_deleted = 0",
+    )?;
+    let rows = statement
+        .query_map([id], |row| Ok((row.get::<_, Option<i64>>(0)?, row.get::<_, Option<i64>>(1)?)))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let [(Some(high), Some(low))] = rows[..] else {
+        return Ok(None);
+    };
+    let (Ok(high), Ok(low)) = (u16::try_from(high), u16::try_from(low)) else {
+        return Ok(None);
+    };
+    Ok(crate::write::auto_gain::decode_auto_gain(high, low))
+}
+
 impl crate::Library {
+    /// See [`auto_gain`].
+    pub fn auto_gain(&self, id: &str) -> Result<Option<f32>> {
+        auto_gain(self.connection(), id)
+    }
+
     /// [`track_details`] with `path` as rekordbox shows and opens it: through
     /// the library's drive substitution ([`crate::DriveMapping`]), the way
     /// rekordbox's `get_file_path` goes through `replaceDrivePath`, and for

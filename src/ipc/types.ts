@@ -1191,6 +1191,8 @@ export interface Backend {
    * are wanted for one track at a time. About 1 KB.
    */
   trackDetails(trackId: string): Promise<TrackDetails>;
+  /** The track's stored Auto Gain as a linear amplitude, or `null` when it has none. */
+  trackAutoGain(trackId: string): Promise<number | null>;
   trackPlaylists(trackId: string): Promise<RelatedPlaylist[]>;
   /** The history sessions that played a track, for the browser header's path list. */
   trackHistories(trackId: string): Promise<RelatedPlaylist[]>;

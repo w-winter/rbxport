@@ -21,11 +21,13 @@ vi.mock("@/ipc/client", () => ({
 let host: HTMLDivElement;
 let root: Root;
 
-function render(overrides: Record<string, { key: string; shiftKey?: boolean }>, strip = true, props: MixerStripProps = {}) {
+const EMPTY_DECKS: MixerStripProps["loaded"] = { a: { track: null, load: 0 }, b: { track: null, load: 0 } };
+
+function render(overrides: Record<string, { key: string; shiftKey?: boolean }>, strip = true, props: Partial<MixerStripProps> = {}) {
   const preferences = { ...DEFAULT_PREFERENCES, keyboard: { ...DEFAULT_PREFERENCES.keyboard, overrides } };
   act(() => root.render(
     <PreferencesProvider value={{ preferences, update: vi.fn(), reset: vi.fn() }}>
-      {strip ? <MixerStrip {...props} /> : null}
+      {strip ? <MixerStrip loaded={EMPTY_DECKS} {...props} /> : null}
     </PreferencesProvider>,
   ));
 }
@@ -102,8 +104,8 @@ it("leaves no band killed in the engine after 2 PLAYER, 1 PLAYER and back (#602)
   // `reset3BandEQ` @0x100012900) and draws the buttons from the engine.
   render({});
   await act(async () => {});
-  const low = () => host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")[2];
-  expect(low()?.textContent).toBe("LOW");
+  // Deck A's comes first.
+  const low = () => [...host.querySelectorAll<HTMLButtonElement>("button[aria-pressed]")].find((b) => b.textContent === "LOW");
   act(() => low()?.click());
   await act(async () => {});
   expect(low()?.getAttribute("aria-pressed")).toBe("true");

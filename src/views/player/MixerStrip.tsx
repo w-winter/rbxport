@@ -20,6 +20,18 @@ const BANDS: ReadonlyArray<{ id: EqBand; label: string }> = [
 /** The knob's travel in pixels: a full sweep is this far under the pointer. */
 const KNOB_TRAVEL = 120;
 const EQ_UNITY = 0.5;
+/** The trim's top, +6 dB; the engine clamps to it too. */
+const TRIM_MAX = 2;
+
+/**
+ * What a deck holds, for A-GAIN: its library track, or null when it is empty
+ * or holds a file from outside the library, and a count that rises with
+ * every load, the same track loaded again included.
+ */
+export interface DeckLoad {
+  track: string | null;
+  load: number;
+}
 
 /**
  * How close to the middle the crossfader snaps.
@@ -120,14 +132,17 @@ function EqKnob({ deck, band }: { deck: DeckId; band: EqBand }) {
 }
 
 const Channel = memo(function Channel({
-  deck, flipped, onTrimMute,
+  deck, track, load, flipped, onTrimMute,
 }: {
   deck: DeckId;
+  track: string | null;
+  load: number;
   onTrimMute?: ((deck: DeckId, muted: boolean) => void) | undefined;
   /** Deck B's half is the mirror of deck A's, as the capture has it. */
   flipped?: boolean;
 }) {
   const [trim, setTrim] = useState(1);
+  const [autoGain, setAutoGain] = useState(false);
   const [killed, setKilled] = useState<ReadonlySet<EqBand>>(() => new Set());
 
   // The strip starts flat, so the engine has to as well; and it is left flat,
@@ -153,6 +168,22 @@ const Channel = memo(function Channel({
     },
     [deck],
   );
+
+  // A-GAIN: while it is lit, turning it on and every load set the knob to the
+  // library track's stored Auto Gain, or to unity when it has none. A file
+  // from outside the library leaves the knob where it is.
+  useEffect(() => {
+    if (!autoGain || track === null) return;
+    const superseded = new AbortController();
+    void (async () => {
+      const backend = await getBackend();
+      const stored = await backend.trackAutoGain(track);
+      if (!superseded.signal.aborted) send(Math.min(stored ?? 1, TRIM_MAX));
+    })().catch(() => {
+      // Unread, the knob stays where it was, as it does with A-GAIN off.
+    });
+    return () => superseded.abort();
+  }, [autoGain, track, load, send]);
 
   const toggle = useCallback(
     (band: EqBand) => {
@@ -192,10 +223,19 @@ const Channel = memo(function Channel({
   const gain = (
     <div className={styles.gain}>
       <span className={styles.readout}>{trimLabel(trim)}</span>
-      <Knob label={`Deck ${deck.toUpperCase()} gain`} value={trim} max={2} text={trimLabel(trim)} onChange={send} />
-      {/* Auto Gain, which is what rekordbox's A-GAIN means. The knob is the
-          trim until there is an analysed gain to switch it to. */}
-      <span className={styles.caption}>A-GAIN</span>
+      <Knob label={`Deck ${deck.toUpperCase()} gain`} value={trim} max={TRIM_MAX} text={trimLabel(trim)} onChange={send} />
+      {/* Auto Gain, which is what rekordbox's A-GAIN means: a switch per
+          deck, off at the start of every session, as rekordbox's is. */}
+      <button
+        type="button"
+        className={styles.caption}
+        aria-label={`Deck ${deck.toUpperCase()} A-GAIN`}
+        aria-pressed={autoGain}
+        data-on={autoGain || undefined}
+        onClick={() => setAutoGain((on) => !on)}
+      >
+        A-GAIN
+      </button>
     </div>
   );
 
@@ -233,9 +273,11 @@ export interface MixerStripProps {
   onTrimMute?: (deck: DeckId, muted: boolean) => void;
   /** Where the fader starts: 0 is deck A alone, 1 is deck B alone. */
   crossfade?: number;
+  /** What each deck holds, for its A-GAIN. */
+  loaded: Record<DeckId, DeckLoad>;
 }
 
-export function MixerStrip({ crossfade = 0.5, onCrossfade, onOffAirChange, onTrimMute }: MixerStripProps) {
+export function MixerStrip({ crossfade = 0.5, loaded, onCrossfade, onOffAirChange, onTrimMute }: MixerStripProps) {
   const [at, setAt] = useState(crossfade);
   const track = useRef<HTMLDivElement>(null);
 
@@ -282,7 +324,7 @@ export function MixerStrip({ crossfade = 0.5, onCrossfade, onOffAirChange, onTri
 
   return (
     <div className={styles.strip} role="group" aria-label="Mixer">
-      <Channel deck="a" onTrimMute={onTrimMute} />
+      <Channel deck="a" track={loaded.a.track} load={loaded.a.load} onTrimMute={onTrimMute} />
       <div className={styles.fader}>
         <span className={styles.deckLabel}>A</span>
         <div
@@ -314,7 +356,7 @@ export function MixerStrip({ crossfade = 0.5, onCrossfade, onOffAirChange, onTri
         </div>
         <span className={styles.deckLabel}>B</span>
       </div>
-      <Channel deck="b" flipped onTrimMute={onTrimMute} />
+      <Channel deck="b" track={loaded.b.track} load={loaded.b.load} flipped onTrimMute={onTrimMute} />
     </div>
   );
 }

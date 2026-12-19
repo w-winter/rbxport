@@ -423,3 +423,21 @@ fn usn_exhaustion_never_wraps_or_partially_publishes_a_batch() {
         assert_eq!(added, 0);
     }
 }
+#[test]
+fn reads_back_the_gain_it_writes_and_nothing_for_a_missing_or_ambiguous_row() {
+    let (_dir, mut w) = setup();
+    w.set_auto_gain_with_undo(&[(track_id(0), -10.5), (track_id(1), 6.0)])
+        .unwrap();
+    let db = |w: &Writer, i: usize| {
+        w.library()
+            .auto_gain(&track_id(i))
+            .unwrap()
+            .map(|gain| 20.0 * f64::from(gain).log10())
+    };
+    assert!((db(&w, 0).unwrap() + 10.5).abs() < 1e-4);
+    assert!((db(&w, 1).unwrap() - 6.0).abs() < 1e-4);
+    // The setup gives the third track no mixer row.
+    assert_eq!(db(&w, 2), None);
+    w.library().connection().execute("INSERT INTO djmdMixerParam (ID,ContentID,GainHigh,GainLow,created_at,updated_at) VALUES ('duplicate',?1,16256,0,'old','old')", [track_id(0)]).unwrap();
+    assert_eq!(db(&w, 0), None);
+}
