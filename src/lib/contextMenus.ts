@@ -1,3 +1,5 @@
+import type { CueTool } from "@/ipc/types";
+
 /**
  * The two context menus, transcribed from rekordbox rather than designed.
  *
@@ -24,7 +26,7 @@ export type TrackAction =
   | "reloadTag"
   | `exportTrack:${string}`
   | "resetPlayCount"
-  | "convertMemoryCues"
+  | CueTool
   | "removeFromPlaylist"
   | "removeFromTagList"
   | "removeFromHistory"
@@ -174,7 +176,14 @@ export const TRACK_MENU: readonly MenuRow<TrackAction>[] = [
   },
   { label: "Reset DJ Play Count", action: "resetPlayCount" },
   { label: "Add New Analysis Data", action: null },
-  { label: "Convert Memory Cues to Hot Cues", action: "convertMemoryCues" },
+  {
+    label: "Cue Tools", action: null, submenu: true,
+    items: [
+      { label: "Copy Hot Cues to Memory Cues", action: "copyHotToMemory" },
+      { label: "Copy Memory Cues to Hot Cues", action: "copyMemoryToHot" },
+      { label: "Replace Track Comments with Hot Cue Comments", action: "replaceCueComments" },
+    ],
+  },
   SEPARATOR,
   { label: "Remove from Playlist", action: "removeFromPlaylist", needs: "playlist" },
   { label: "Remove from Collection", action: "removeFromCollection" },
@@ -562,7 +571,7 @@ const WRITES: ReadonlySet<string> = new Set([
   "addArtwork",
   "sortItems",
   "resetPlayCount",
-  "convertMemoryCues",
+  "copyHotToMemory", "copyMemoryToHot", "replaceCueComments",
   "removeFromPlaylist",
   "removeFromTagList",
   "addToTagList",
@@ -632,7 +641,7 @@ export function trackMenuFor(
   devices: readonly MenuTarget[] = [],
   // Over the Tag List, "Remove from Playlist" is "Remove from Tag List"
   // [ASSUME: the capture is over a playlist].
-  // In the Explorer, rekordbox draws no Convert Memory Cues to Hot Cues row,
+  // In the Explorer, rekordbox draws no Cue Tools row,
   // over an imported file or a loose one [OBS 7, Winrig 2026-10-08].
   options: { tagList?: boolean; explorer?: boolean } = {},
 ): readonly MenuRow<TrackAction>[] {
@@ -652,7 +661,7 @@ export function trackMenuFor(
     needs: "track" as const,
   }));
   const rows = options.explorer === true
-    ? TRACK_MENU.filter((row) => row === SEPARATOR || row.action !== "convertMemoryCues")
+    ? TRACK_MENU.filter((row) => row === SEPARATOR || row.label !== "Cue Tools")
     : TRACK_MENU;
   return rows.map((row) => {
     if (row === SEPARATOR) return row;

@@ -20,7 +20,7 @@ import { TRACK_SEARCH_OPTIONS, type TrackSearchField } from "@/lib/search";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import type { DeckId, ListTotals, RowDto, SortColumn, TrackField, ViewSpec } from "@/ipc/types";
+import type { CueTool, DeckId, ListTotals, RowDto, SortColumn, TrackField, ViewSpec } from "@/ipc/types";
 import { useLoadedRows } from "@/store/useLoadedRows";
 import { useTrackView, type PendingEdits, type Seed } from "@/store/useTrackView";
 import { PAGE_SIZE } from "@/lib/rowCache";
@@ -992,8 +992,7 @@ export interface TrackTableProps {
   onRemoveFromPlaylist?: RemoveTracks;
   onRemoveFromHistory?: RemoveTracks;
   onResetPlayCount?: (ids: readonly string[]) => void;
-  /** Convert Memory Cues to Hot Cues, on the row under the pointer. */
-  onConvertMemoryCues?: (row: RowDto) => void;
+  onCueTool?: (ids: readonly string[], tool: CueTool) => Promise<void>;
   onRemoveFromCollection?: RemoveTracks;
   /** Auto Relocate, from a missing track's menu: the selected tracks. */
   onAutoRelocate?: (ids: readonly string[]) => void;
@@ -1180,7 +1179,7 @@ export const TrackTable = memo(function TrackTable({
   onColumnAutoSizeAll, onFocusedRow, onDragTracks, dragging = false, onDropTracks, onDropFiles, onDragError, onRate, onComment, onReorder, onRenumber, subBrowser = false, onEditField, onEditColor, onRenameColors, onEditBlocked, seed, onFirstRows,
   libraryGeneration, pendingEdits, pendingRows = 0, onSelectedTracks, onAnalyse,
   onShowInformation, onShowInFinder, onRemoveFromPlaylist, onRemoveFromHistory, onResetPlayCount,
-  onRemoveFromCollection, onAutoRelocate, onRelocate, onConvertMemoryCues, readOnly = false,
+  onRemoveFromCollection, onAutoRelocate, onRelocate, onCueTool, readOnly = false,
   onImportToCollection, onAnalysisLock, onAddToPlaylist, onAddToTagList, onRemoveFromTagList, onExportTrack, onReloadTag,
   playlists = [], devices = [], deviceMenu,
   players = 0, onLoadTrack, onSelectedRow, filterOpen = false, onToggleFilter, filterBar,
@@ -2172,6 +2171,9 @@ export const TrackTable = memo(function TrackTable({
     // Greyed in rekordbox when every selected row is analysis-locked, so the
     // shortcut must not run there either [OBS static 0x1003dc540].
     analyseSelection: onSelection(onAnalyse && onUnlockedSelection(onAnalyse)),
+    copyHotToMemory: onSelection(onCueTool && (ids => onCueTool(ids, "copyHotToMemory"))),
+    copyMemoryToHot: onSelection(onCueTool && (ids => onCueTool(ids, "copyMemoryToHot"))),
+    replaceCueComments: onSelection(onCueTool && (ids => onCueTool(ids, "replaceCueComments"))),
     analysisLockOn: onSelection(onAnalysisLock && onUnlockedSelection((ids) => onAnalysisLock(ids, true))),
     analysisLockOff: onSelection(onAnalysisLock && ((ids) => onAnalysisLock(ids, false))),
     reloadTag: onSelection(onReloadTag),
@@ -2846,8 +2848,10 @@ export const TrackTable = memo(function TrackTable({
               case "resetPlayCount":
                 onResetPlayCount?.(ids);
                 break;
-              case "convertMemoryCues":
-                onConvertMemoryCues?.(trackMenu.row);
+              case "copyHotToMemory":
+              case "copyMemoryToHot":
+              case "replaceCueComments":
+                runCommand(action, { scope: listScope });
                 break;
               case "removeFromCollection":
                 runCommand("removeFromCollection", { scope: listScope });

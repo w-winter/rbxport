@@ -115,11 +115,11 @@ the code or observed, `[ASSUME]` is inferred, `[UNKNOWN]` is open.
 
 ### Cue and loop Undo (#504)
 
-A cue edit made on a deck or in the cue list is undone with Edit › Undo
-(Cmd+Z on macOS, Ctrl+Z elsewhere) and redone with Edit › Redo
-(Shift+Cmd+Z, Ctrl+Shift+Z), when no text field has focus and no deck's
-grid editor is armed (an armed grid editor owns Undo for its grid). The menu names the edit: Undo Set Hot Cue, Undo
-Move Cue, Undo Delete Cue, Undo Convert Memory Cues to Hot Cues, and so on.
+Use Edit › Undo (Cmd+Z on macOS, Ctrl+Z elsewhere) and Edit › Redo (Shift+Cmd+Z or Ctrl+Shift+Z) for cue edits. A focused text field or an active grid editor handles its own undo and redo.
+
+Select tracks and choose Track › Cue Tools or right-click the selection and choose Cue Tools. Each command makes one undo entry for the whole selection. Copying in either direction keeps the originals, including loop boundaries and cue names, and skips positions already in the destination. Replace Track Comments with Hot Cue Comments writes a summary in slot order, such as `A: intro, B: drop`. A track whose hot cue names are all blank or start with `Cue ` keeps its current comment.
+
+Preferences › Cues offers two independent switches, both off by default. You can create a memory cue whenever you set a hot cue, or keep the track comment updated as you edit hot cue names, reorder slots or delete hot cues. The memory copy stays in place if you move or delete the hot cue. Undo includes any automatic change with the edit that triggered it.
 
 - An entry holds every `djmdCue` column a cue edit can change, for exactly
   the rows that command changed, read before and after it under the edit
@@ -127,8 +127,7 @@ Move Cue, Undo Delete Cue, Undo Convert Memory Cues to Hot Cues, and so on.
   track are not named and are left as they are.
 - Undo of an add soft-deletes the same row; Undo of a delete brings the same
   row (same id) back. Restored rows get a new `rb_local_usn`, as any edit.
-- The decks and the browser row follow through `cues:changed` for the track,
-  as after the edit itself.
+- Single-track cue edits send `cues:changed`. Batch edits and changes to track comments send `library:changed`.
 
 ### Metadata tag Undo (#1238)
 
@@ -335,7 +334,7 @@ holds their ids.
 | Phrase edit | `analysis::edit_phrase` | `.EXT` phrase section | Not recorded | code. [UNKNOWN] whether rekordbox's phrase editing undoes; `editapp::ScoreEditManager::undo` exists but is not traced to it | Previous phrases lost |
 | Beat grid edits, grid lock | `grid::grid_edit`, `grid_lock` | `.DAT/.EXT`, `BPM`, lock | Grid edits: own per-track Undo, which refuses (`ErrorKind::Conflict`) and drops the top entry when the grid on disk is no longer the one the entry expects, keeping the newer grid; lock: not recorded. Both end the library redo branch | `useGridEditor.test.tsx`, `e2e/grid-edit.spec.ts`, `an_undo_over_a_grid_changed_elsewhere_is_refused_and_keeps_the_newer_grid` (`grid.rs` unit) | No |
 | Cue and loop edits: Set Memory Cue / Hot Cue / Loop, move, move to another pad, colour, comment, Active Loop, delete | `cues::add_cue`, `add_loop`, `move_cue`, `move_hot_cue`, `set_cue_colour`, `set_cue_comment`, `set_active_loop`, `delete_cue` | `djmdCue` rows of one track | Undo, one entry per command; refused if the cue changed since | `each_cue_and_loop_edit_is_one_undo_that_restores_the_exact_rows`, `undo_of_a_cue_changed_since_is_refused_and_keeps_the_newer_change`, `undo_of_a_delete_is_refused_when_the_pad_was_set_again`, `redo_of_a_cue_is_refused_when_the_pad_was_set_since` (`src-tauri/tests/commands.rs`) | No while the entry lives |
-| Convert Memory Cues to Hot Cues | `cues::convert_memory_cues_to_hot` | new `djmdCue` rows | Undo, one entry for the whole track | `a_conversion_is_one_undo_for_the_whole_track` | No |
+| Cue Tools | `cues::cue_tools` | `djmdCue` rows and track comments | Undo, one entry per selection | `cue_tools_copy_once_and_undo_both_tracks_together` | No |
 
 ### Playlists, folders and intelligent playlists
 

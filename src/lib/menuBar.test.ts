@@ -51,9 +51,9 @@ describe("menuBarEnabled", () => {
     // too; for a file that is there they are live [OBS static: 0x4003 and
     // 0x400d test `isValidMediaPath`].
     expect(enabled(LIST, { selected: 1, rows: [{ missing: false }], anyAnalysisUnlocked: true }, "allTracks")).toEqual([
-      "analysis-lock", "analysis-lock-on", "analyze-track",
-      "create-folder", "create-intelligent-playlist", "create-playlist",
-      "reload-tag", "remove-from-collection", "show-in-finder",
+      "analysis-lock", "analysis-lock-on", "analyze-track", "copy-hot-to-memory", "copy-memory-to-hot",
+      "create-folder", "create-intelligent-playlist", "create-playlist", "cue-tools",
+      "reload-tag", "remove-from-collection", "replace-cue-comments", "show-in-finder",
     ]);
   });
 

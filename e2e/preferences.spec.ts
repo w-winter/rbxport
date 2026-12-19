@@ -604,3 +604,22 @@ test("Advanced › Browse › Color renames a track colour everywhere, and a Col
   const again = page.getByRole("dialog", { name: "Preferences" });
   await expect(again.getByRole("textbox", { name: "Color 6" })).toHaveValue("Opener");
 });
+
+test("cue automation is opt-in and each setting persists independently", async ({ page }) => {
+  await open(page);
+  const dialog = await prefs(page);
+  const tab = dialog.getByRole("tab", { name: "Cues", exact: true });
+  await tab.click();
+  const memory = dialog.getByRole("switch", { name: /create a memory cue/i });
+  const comments = dialog.getByRole("switch", { name: /replace track comments/i });
+  await expect(memory).not.toBeChecked();
+  await expect(comments).not.toBeChecked();
+  await memory.check();
+  await comments.check();
+  await memory.uncheck();
+  await page.reload();
+  await prefs(page);
+  await tab.click();
+  await expect(memory).not.toBeChecked();
+  await expect(comments).toBeChecked();
+});

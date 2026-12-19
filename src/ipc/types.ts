@@ -1434,6 +1434,8 @@ export interface Cue {
   colour: string | null;
 }
 
+export type CueTool = "copyHotToMemory" | "copyMemoryToHot" | "replaceCueComments";
+
 /** Which slot a new cue goes in: a memory cue, or a hot cue by its letter. */
 export type CueKind = "memory" | { hot: string };
 
@@ -2282,11 +2284,8 @@ export interface Edits {
   setActiveLoop(cue: string, on: boolean): Promise<void>;
   clearDuplicateHotCue(track: string, letter: string, expected: string[]): Promise<void>;
   deleteCue(cue: string): Promise<void>;
-  /**
-   * Convert Memory Cues to Hot Cues: each memory cue, by position, into the
-   * next free slot from A. Resolves to how many were made.
-   */
-  convertMemoryCuesToHot(track: string): Promise<number>;
+  /** Returns the number of cues copied or track comments changed in one undo step. */
+  cueTools(tracks: readonly string[], tool: CueTool): Promise<number>;
 
   /**
    * The beat grid. Like the cues, these change one track's analysis and say

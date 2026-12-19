@@ -55,7 +55,7 @@ export type SubListProps = Pick<
   TrackTableProps,
   "onDragTracks" | "onDragError" | "players" | "onLoadTrack" | "onShowInformation" | "onShowInFinder"
   | "onRate" | "onComment" | "onEditColor" | "onRenameColors" | "pendingEdits" | "readOnly" | "dragging" | "onDropTracks"
-  | "onResetPlayCount" | "onConvertMemoryCues" | "onRemoveFromCollection" | "onImportToCollection"
+  | "onResetPlayCount" | "onCueTool" | "onRemoveFromCollection" | "onImportToCollection"
   | "onAutoRelocate" | "onRelocate"
   | "onAnalysisLock" | "onAddToPlaylist" | "onAddToTagList" | "onRemoveFromTagList" | "onReloadTag"
   | "onExportTrack" | "playlists" | "devices" | "onEditField" | "onEditBlocked" | "onFocusedRow"

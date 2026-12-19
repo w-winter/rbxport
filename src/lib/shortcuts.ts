@@ -1,3 +1,4 @@
+import type { CueTool } from "@/ipc/types";
 import { NATIVE_COMMANDS } from "./nativeCommands";
 
 /**
@@ -11,6 +12,7 @@ import { NATIVE_COMMANDS } from "./nativeCommands";
 
 /** What a key press asks for. */
 export type Action =
+  | CueTool
   | "focusSearch"
   | "clearSearch"
   // The selected tracks go to the analyser.

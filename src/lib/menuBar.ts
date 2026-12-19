@@ -73,6 +73,9 @@ export const MENU_BAR_ITEMS: readonly MenuBarItem[] = [
   })),
   // Analyze Track reports the same read-only refusal as the context menu.
   { id: "analyze-track", action: "analyseSelection", owner: "list", writes: false },
+  { id: "copy-hot-to-memory", action: "copyHotToMemory", owner: "list", writes: true },
+  { id: "copy-memory-to-hot", action: "copyMemoryToHot", owner: "list", writes: true },
+  { id: "replace-cue-comments", action: "replaceCueComments", owner: "list", writes: true },
   { id: "add-to-playlist", action: "addToPlaylist", owner: "list", writes: true },
   { id: "export-track", action: "exportTrack", owner: "list", writes: false },
   { id: "export-playlist", action: "exportPlaylist", owner: "tree", writes: false },
@@ -157,6 +160,11 @@ export function menuBarEnabled({ focus, lists, trees, has }: MenuBarInput): Reco
   const anyPresent = list?.missingState !== "all" && (rows.length < n || rows.some((row) => row.missing !== true));
   const library = list !== undefined && LIBRARY_LISTS.has(list.source);
   const tracks = list !== undefined && n > 0 && !onStick && !list.loose;
+  const cueTools = tracks && library && anyPresent && !list.readOnly;
+  live("copy-hot-to-memory", cueTools);
+  live("copy-memory-to-hot", cueTools);
+  live("replace-cue-comments", cueTools);
+  out["cue-tools"] = out["copy-hot-to-memory"] || out["copy-memory-to-hot"] || out["replace-cue-comments"] === true;
   live("add-to-playlist", n > 0 && anyPresent && !list?.busy && (list?.playlists?.length ?? 0) > 0);
   live("export-track", n > 0 && anyPresent && !onStick && !list?.loose && (list?.devices?.length ?? 0) > 0);
 

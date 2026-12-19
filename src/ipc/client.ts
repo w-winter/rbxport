@@ -4,6 +4,7 @@
  * Views import the typed functions here; they never call `invoke` themselves,
  * so the IPC surface stays auditable and the mock can stand in wholesale.
  */
+import { loadPreferences } from "@/lib/preferences";
 import { detectPlatform } from "@/lib/shortcuts";
 import { confirmHandler } from "./confirmHost";
 import type {
@@ -799,16 +800,16 @@ async function realBackend(): Promise<Backend> {
       setTrackRating: (tracks, stars) => invoke<EditHistoryState>("set_track_rating", { tracks, stars }),
       setTrackComment: (tracks, comment) => invoke<EditHistoryState>("set_track_comment", { tracks, comment }),
       setTrackColor: (tracks, color) => invoke<EditHistoryState>("set_track_color", { tracks, color }),
-      addCue: (track, kind, positionMs) => invoke<string>("add_cue", { track, kind, positionMs }),
+      addCue: (track, kind, positionMs) => invoke<string>("add_cue", { options: loadPreferences().cues, track, kind, positionMs }),
       addLoop: (track, kind, inMs, outMs, beats) =>
-        invoke<string>("add_loop", { track, kind, inMs, outMs, beats: beats ?? null }),
+        invoke<string>("add_loop", { options: loadPreferences().cues, track, kind, inMs, outMs, beats: beats ?? null }),
       moveCue: (cue, positionMs) => invoke<void>("move_cue", { cue, positionMs }),
-      moveHotCue: (cue, letter) => invoke<void>("move_hot_cue", { cue, kind: { hot: letter } }),
+      moveHotCue: (cue, letter) => invoke<void>("move_hot_cue", { options: loadPreferences().cues, cue, kind: { hot: letter } }),
       setCueColour: (cue, colour) => invoke<void>("set_cue_colour", { cue, colour }),
-      setCueComment: (cue, comment) => invoke<void>("set_cue_comment", { cue, comment }),
+      setCueComment: (cue, comment) => invoke<void>("set_cue_comment", { options: loadPreferences().cues, cue, comment }),
       setActiveLoop: (cue, on) => invoke<void>("set_active_loop", { cue, on }),
-      clearDuplicateHotCue: (track, letter, expected) => invoke<void>("clear_duplicate_hot_cue", { track, letter, expected }),
-      deleteCue: (cue) => invoke<void>("delete_cue", { cue }),
+      clearDuplicateHotCue: (track, letter, expected) => invoke<void>("clear_duplicate_hot_cue", { options: loadPreferences().cues, track, letter, expected }),
+      deleteCue: (cue) => invoke<void>("delete_cue", { options: loadPreferences().cues, cue }),
       gridEdit: (track, edit, options) =>
         invoke<GridState>("grid_edit", {
           track, edit, fromMs: options?.fromMs ?? null, deck: options?.deck ?? null, options,
@@ -816,7 +817,7 @@ async function realBackend(): Promise<Backend> {
       gridUndo: (track, deck, deviceSource) => invoke<GridState>("grid_undo", { track, deck: deck ?? null, deviceSource: deviceSource ?? null }),
       gridRedo: (track, deck, deviceSource) => invoke<GridState>("grid_redo", { track, deck: deck ?? null, deviceSource: deviceSource ?? null }),
       gridLock: (track, on) => invoke<GridState>("grid_lock", { track, on }),
-      convertMemoryCuesToHot: (track) => invoke<number>("convert_memory_cues_to_hot", { track }),
+      cueTools: (tracks, tool) => invoke<number>("cue_tools", { tracks, tool, syncComments: loadPreferences().cues.syncComments }),
       setTrackField: (tracks, field, value, options) =>
         invoke<EditHistoryState>("set_track_field", {
           tracks, field, value,

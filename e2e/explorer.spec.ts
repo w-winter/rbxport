@@ -191,7 +191,7 @@ test("the track menu follows each file's import state, as rekordbox's Explorer m
   // rekordbox 7 [OBS Winrig 2026-10-08, issue #105]: over a file the
   // collection holds, Import To Collection is greyed and Analyze Track and
   // Remove from Collection are live; over one it does not, the reverse, with
-  // Add To Playlist live either way. Neither draws Convert Memory Cues.
+  // Add To Playlist live either way. Neither draws Cue Tools.
   await page.goto("/?writable=1");
   await expect(page.getByRole("treeitem", { name: /Melodic Vox/ })).toBeVisible();
   const { rail, item, open, rows } = parts(page);
@@ -209,7 +209,7 @@ test("the track menu follows each file's import state, as rekordbox's Explorer m
   await expect(entry("Analyze Track")).toBeEnabled();
   await expect(entry("Remove from Collection")).toBeEnabled();
   await expect(entry("Add To Playlist")).toBeEnabled();
-  await expect(entry("Convert Memory Cues to Hot Cues")).toHaveCount(0);
+  await expect(entry("Cue Tools")).toHaveCount(0);
   if (shots) await page.screenshot({ path: `${shots}/rbx-after-menu-imported-${info.project.name}.png` });
   await page.keyboard.press("Escape");
   await expect(menu).toHaveCount(0);

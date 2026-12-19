@@ -1,20 +1,10 @@
 //! Cue editing: adding, moving and deleting memory cues, hot cues and loops.
-//!
-//! The four commands here are the only way a cue reaches the writer. They are
-//! shaped like the `set_track_*` edits in `commands.rs` — opened per action,
-//! refused while rekordbox holds the database, backed up before the first
-//! write — with one difference in what happens after: a cue edit changes one
-//! track's cues and nothing else, so only that track's rows are re-read
-//! (0.6 ms on the reference library [OBS]) and `cues:changed` names the
-//! track, rather than reloading the library and dropping every cached page.
-//!
-//! What the writer does with each column is settled in `rbl-db/src/write.rs`;
-//! nothing here chooses a value.
-//!
-//! Each command is one entry in the library history (#504): the cue rows it
-//! changed, read before and after it under the edit gate, so Edit › Undo
-//! puts back exactly those rows and nothing else on the track. A Convert
-//! Memory Cues to Hot Cues is one entry for the whole track.
+
+#[path = "cue_tools.rs"]
+pub mod tools;
+
+const MEMORY_LIMIT: usize = 10;
+const CUE_TOLERANCE_MS: u32 = 20;
 
 use std::sync::Arc;
 
@@ -210,9 +200,9 @@ fn memory_addition<'a>(before: &'a [CueRow], edit: &CueEdit) -> Option<MemoryAdd
     for (id, from, to) in before.iter().filter_map(CueRow::memory_entry) {
         count += 1;
         let distance = from.abs_diff(start);
-        if distance > 20 { continue }
+        if distance > CUE_TOLERANCE_MS { continue }
         let out_distance = match end {
-            Some(out) if to > from && to.abs_diff(out) <= 20 => to.abs_diff(out),
+            Some(out) if to > from && to.abs_diff(out) <= CUE_TOLERANCE_MS => to.abs_diff(out),
             None if to <= from => 0,
             _ => continue,
         };
@@ -222,7 +212,7 @@ fn memory_addition<'a>(before: &'a [CueRow], edit: &CueEdit) -> Option<MemoryAdd
         }
     }
     nearest.map(|(id, _)| MemoryAddition::Existing(id))
-        .or_else(|| (count >= 10).then_some(MemoryAddition::Full))
+        .or_else(|| (count >= MEMORY_LIMIT).then_some(MemoryAddition::Full))
 }
 
 /// [`apply`], with the rows it changed: the track's cue rows read before
@@ -301,61 +291,39 @@ fn owner_of(writer: &rbl_db::write::Writer, cue: &str) -> AppResult<String> {
         .ok_or_else(|| AppError::new(ErrorKind::NotFound, format!("no cue {cue}")))
 }
 
-/// Where an edit's history goes: its own entry, or folded into a
-/// conversion's, which records the whole track's as one at the end.
-enum Record {
-    Entry,
-    Into(Arc<parking_lot::Mutex<Option<CueRevision>>>),
-}
-
-/// Opens the writer, applies one edit, records it, re-reads that track's
-/// cues, and tells the interface which track changed.
 async fn edit_cues<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     state: State<'_, Arc<AppState>>,
     name: &'static str,
     edit: CueEdit,
-    record: Record,
+    options: tools::Options,
 ) -> AppResult<CueChange> {
     let library = state.library()?;
     let writing = Arc::clone(&state);
     let label = edit.label();
-    let recorded = matches!(record, Record::Entry);
-    let change = blocking(name, move || {
+    let (change, generation) = blocking(name, move || {
         let state = writing;
-        // Held from the write until the entry is recorded, so no Undo runs
-        // in between and finds rows the history does not know of yet.
         let _gate = state.edit_gate.lock();
-        // `apply` answers with the interface's error; the writer's own
-        // refusals are carried out of the closure and mapped the same way.
-        // The history-owning write: this edit records itself, so it is not
-        // a write outside the history that ends the Redo branch on its own.
-        let (change, revision) = match state.write_history_then(|writer| Ok(apply_recorded(writer, edit)), |_, applied| Ok(applied)) {
-            Ok(applied) => applied?,
-            Err(refused) => return Err(write_error(refused)),
-        };
-        match record {
-            Record::Entry if !revision.is_empty() => state.edit_history.lock().record(LibraryEdit::Cues(revision), label),
-            Record::Entry => {}
-            Record::Into(whole) => match &mut *whole.lock() {
-                Some(earlier) => earlier.extend(revision),
-                slot @ None => *slot = Some(revision),
-            },
-        }
-        // The writer held the file read-write; `write` has closed it before
-        // the read-only handle below opens, as an edit in `commands.rs` is.
+        let (change, edit) = state.write_history_then(
+            |writer| Ok(tools::automate(writer, edit, options)),
+            |_, applied| Ok(applied),
+        ).map_err(write_error)??;
+        let metadata = matches!(edit, LibraryEdit::CueTools(_));
+        if !edit.is_empty() { state.edit_history.lock().record(edit, label); }
         let db = state.open_read_only().map_err(write_error)?;
         rbl_index::reload_cues_of(&db, &library, &change.track)
             .map_err(|e| AppError::new(ErrorKind::Internal, e.to_string()))?;
-        Ok(change)
-    })
-    .await?;
-    // The track's id, well inside the 1 KB event cap. Every deck showing the
-    // track refetches its cues; nothing else has anything to do.
-    let _ = tauri::Emitter::emit(&app, "cues:changed", &change.track);
-    if recorded {
-        announce_history(&app, &state);
+        let generation = if metadata {
+            Some(state.refresh_metadata(&db, std::slice::from_ref(&change.track), false).map_err(write_error)?)
+        } else { None };
+        Ok((change, generation))
+    }).await?;
+    if let Some(generation) = generation {
+        let _ = tauri::Emitter::emit(&app, "library:changed", generation);
+    } else {
+        let _ = tauri::Emitter::emit(&app, "cues:changed", &change.track);
     }
+    announce_history(&app, &state);
     Ok(change)
 }
 
@@ -366,8 +334,9 @@ pub async fn add_cue<R: tauri::Runtime>(
     track: String,
     kind: CueKind,
     position_ms: u32,
+    options: tools::Options,
 ) -> AppResult<String> {
-    edit_cues(app, state, "add_cue", CueEdit::Add { track, kind, position_ms }, Record::Entry)
+    edit_cues(app, state, "add_cue", CueEdit::Add { track, kind, position_ms }, options)
         .await
         .map(|change| change.cue)
 }
@@ -376,6 +345,7 @@ pub async fn add_cue<R: tauri::Runtime>(
 /// beats when the caller knows it — a whole number of beats, or one over a
 /// whole number for the Auto Beat Loop's 1/2 to 1/64 — and left out when In
 /// and Out are all there is, which is what most of the library's loops record.
+#[allow(clippy::too_many_arguments, reason = "Tauri command arguments mirror the typed IPC contract")]
 #[tauri::command]
 pub async fn add_loop<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
@@ -385,10 +355,11 @@ pub async fn add_loop<R: tauri::Runtime>(
     in_ms: u32,
     out_ms: u32,
     beats: Option<f64>,
+    options: tools::Options,
 ) -> AppResult<String> {
     let beat_loop = beats.map(beat_fraction).transpose()?;
     let edit = CueEdit::AddLoop { track, kind, in_ms, out_ms, beat_loop };
-    edit_cues(app, state, "add_loop", edit, Record::Entry).await.map(|change| change.cue)
+    edit_cues(app, state, "add_loop", edit, options).await.map(|change| change.cue)
 }
 
 /// A beat loop length as rekordbox's `StAutoBeatLoop` holds it: 4 beats is
@@ -417,29 +388,29 @@ pub async fn move_cue<R: tauri::Runtime>(
     cue: String,
     position_ms: u32,
 ) -> AppResult<()> {
-    edit_cues(app, state, "move_cue", CueEdit::Move { cue, position_ms }, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "move_cue", CueEdit::Move { cue, position_ms }, tools::Options::default()).await.map(|_| ())
 }
 
 /// Moves a hot cue to another pad slot, shifting the cues between the two by one.
 #[tauri::command]
 pub async fn move_hot_cue<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, kind: CueKind,
+    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, kind: CueKind, options: tools::Options,
 ) -> AppResult<()> {
-    edit_cues(app, state, "move_hot_cue", CueEdit::Slot { cue, kind }, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "move_hot_cue", CueEdit::Slot { cue, kind }, options).await.map(|_| ())
 }
 
 #[tauri::command]
 pub async fn set_cue_colour<R: tauri::Runtime>(
     app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, colour: Option<u8>,
 ) -> AppResult<()> {
-    edit_cues(app, state, "set_cue_colour", CueEdit::Colour { cue, colour }, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "set_cue_colour", CueEdit::Colour { cue, colour }, tools::Options::default()).await.map(|_| ())
 }
 
 #[tauri::command]
 pub async fn set_cue_comment<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, comment: String,
+    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, comment: String, options: tools::Options,
 ) -> AppResult<()> {
-    edit_cues(app, state, "set_cue_comment", CueEdit::Comment { cue, comment }, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "set_cue_comment", CueEdit::Comment { cue, comment }, options).await.map(|_| ())
 }
 
 /// Sets a memory loop as its track's Active Loop, or clears it: the MEMORY
@@ -449,7 +420,7 @@ pub async fn set_cue_comment<R: tauri::Runtime>(
 pub async fn set_active_loop<R: tauri::Runtime>(
     app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, on: bool,
 ) -> AppResult<()> {
-    edit_cues(app, state, "set_active_loop", CueEdit::ActiveLoop { cue, on }, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "set_active_loop", CueEdit::ActiveLoop { cue, on }, tools::Options::default()).await.map(|_| ())
 }
 
 #[tauri::command]
@@ -457,78 +428,43 @@ pub async fn delete_cue<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     state: State<'_, Arc<AppState>>,
     cue: String,
+    options: tools::Options,
 ) -> AppResult<()> {
-    edit_cues(app, state, "delete_cue", CueEdit::Delete { cue }, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "delete_cue", CueEdit::Delete { cue }, options).await.map(|_| ())
 }
 
 #[tauri::command]
 pub async fn clear_duplicate_hot_cue<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, track: String, letter: char, expected: Vec<String>,
+    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, track: String, letter: char, expected: Vec<String>, options: tools::Options,
 ) -> AppResult<()> {
     let edit = CueEdit::ClearDuplicateHot { track, letter, expected };
-    edit_cues(app, state, "clear_duplicate_hot_cue", edit, Record::Entry).await.map(|_| ())
+    edit_cues(app, state, "clear_duplicate_hot_cue", edit, options).await.map(|_| ())
 }
 
-/// Convert Memory Cues to Hot Cues: each memory cue of the track, in order
-/// of position, becomes a hot cue in the next free slot from A, loops
-/// staying loops. The memory cues are kept [ASSUME: whether rekordbox keeps
-/// or removes them has not been recorded]. Resolves to how many were made;
-/// none when every slot is taken or there is nothing to convert.
 #[tauri::command]
-pub async fn convert_memory_cues_to_hot<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
-    state: State<'_, Arc<AppState>>,
-    track: String,
-) -> AppResult<u32> {
-    let library = state.library()?;
-    let Some(row) = library.row_of(&track) else {
-        return Err(AppError::new(ErrorKind::NotFound, "That track is not in the library."));
-    };
-    let cues = library.cues_of(row);
-    let plan = conversion_plan(&cues);
-    // Each cue is written and announced as it is made; the history gets the
-    // whole conversion as one entry once they are, or as far as it got.
-    let whole = Arc::new(parking_lot::Mutex::new(None));
-    let mut made = 0;
-    let mut outcome = Ok(());
-    for (kind, position_ms, out_ms) in plan {
-        let edit = if out_ms > position_ms {
-            CueEdit::AddLoop { track: track.clone(), kind: CueKind::Hot(kind), in_ms: position_ms, out_ms, beat_loop: None }
-        } else {
-            CueEdit::Add { track: track.clone(), kind: CueKind::Hot(kind), position_ms }
-        };
-        let record = Record::Into(Arc::clone(&whole));
-        if let Err(error) = edit_cues(app.clone(), state.clone(), "convert_memory_cues_to_hot", edit, record).await {
-            outcome = Err(error);
-            break;
-        }
-        made += 1;
-    }
-    let revision = whole.lock().take();
-    if let Some(revision) = revision.filter(|revision| !revision.is_empty()) {
-        let writing = Arc::clone(&state);
-        blocking("convert_memory_cues_to_hot", move || {
-            let _gate = writing.edit_gate.lock();
-            writing.edit_history.lock().record(LibraryEdit::Cues(revision), "Convert Memory Cues to Hot Cues");
-            Ok(())
-        })
-        .await?;
+pub async fn cue_tools<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, tracks: Vec<String>,
+    tool: tools::Tool, sync_comments: bool,
+) -> AppResult<usize> {
+    use crate::commands::{refresh_after_edit, Touched};
+    let writing = Arc::clone(&state);
+    let (count, generation) = blocking("cue_tools", move || {
+        let _gate = writing.edit_gate.lock();
+        writing.write_history_then(
+            |writer| tools::batch(writer, &tracks, tool, sync_comments),
+            |db, (batch, count)| {
+                if count == 0 { return Ok((0, None)); }
+                writing.edit_history.lock().record(LibraryEdit::CueTools(batch), tool.label());
+                let generation = refresh_after_edit(&writing, db, Touched::Tracks)?;
+                Ok((count, Some(generation)))
+            },
+        ).map_err(write_error)
+    }).await?;
+    if let Some(generation) = generation {
+        let _ = tauri::Emitter::emit(&app, "library:changed", generation);
         announce_history(&app, &state);
     }
-    outcome.map(|()| made)
-}
-
-/// Which hot cue each memory cue becomes: `(letter, in, out)`, memory cues
-/// by position into the free letters in order.
-fn conversion_plan(cues: &[Cue]) -> Vec<(char, u32, u32)> {
-    let taken: Vec<char> = cues.iter().filter_map(Cue::hot_letter).collect();
-    let mut free = ('A'..='P').filter(|letter| !taken.contains(letter));
-    let mut memory: Vec<&Cue> = cues.iter().filter(|c| c.is_memory()).collect();
-    memory.sort_by_key(|c| c.position_ms);
-    memory
-        .into_iter()
-        .filter_map(|cue| free.next().map(|letter| (letter, cue.position_ms, cue.out_ms)))
-        .collect()
+    Ok(count)
 }
 
 #[cfg(test)]
@@ -1049,18 +985,6 @@ mod tests {
             assert!(refused.message.contains(&file));
             assert_eq!(snapshot(&f.writer), before);
         }
-    }
-
-    #[test]
-    fn memory_cues_take_the_free_hot_slots_in_order_of_position() {
-        let cue = |id: u32, kind: u8, position_ms: u32, out_ms: u32| Cue { id, position_ms, out_ms, kind, colour: 0, memory_colour: None };
-        // B is taken; a loop and two plain memory cues, out of order.
-        let cues = vec![cue(1, 2, 5_000, 0), cue(2, 0, 30_000, 0), cue(3, 0, 10_000, 14_000), cue(4, 0, 1_000, 0)];
-        assert_eq!(conversion_plan(&cues), vec![('A', 1_000, 0), ('C', 10_000, 14_000), ('D', 30_000, 0)]);
-        // Sixteen slots: the seventeenth memory cue has nowhere to go.
-        let many: Vec<Cue> = (0..17).map(|i| cue(i, 0, i * 1000, 0)).collect();
-        assert_eq!(conversion_plan(&many).len(), 16);
-        assert_eq!(conversion_plan(&[cue(1, 1, 0, 0)]), [] as [(char, u32, u32); 0]);
     }
 }
 

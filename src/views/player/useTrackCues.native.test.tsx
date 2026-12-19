@@ -72,9 +72,10 @@ it.each(["add_cue", "delete_cue"] as const)("shows the result of %s when it comm
       return Promise.resolve(cues);
     }
     if (command === edit) {
+      const options = { autoMemory: false, syncComments: false };
       expect(args).toEqual(edit === "add_cue"
-        ? { track: track.id, kind: { hot: "A" }, positionMs: 4000 }
-        : { cue: savedCue.id });
+        ? { track: track.id, kind: { hot: "A" }, positionMs: 4000, options }
+        : { cue: savedCue.id, options });
       cues = edit === "add_cue" ? [savedCue] : [];
       subscription.receive?.({ payload: track.id });
       return Promise.resolve(edit === "add_cue" ? savedCue.id : undefined);

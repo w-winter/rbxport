@@ -171,7 +171,7 @@ test("the track menu is the same panel, with rekordbox's entries less the cloud"
   const items = await rows(menu);
   // Twenty-one in the capture, less Cloud Library Sync.
   expect(items).toHaveLength(20);
-  expect(items.map((i) => i.label)).toContain("Convert Memory Cues to Hot Cues");
+  expect(items.map((i) => i.label)).toContain("Cue Tools");
   expect(items.map((i) => i.label)).not.toContain("Cloud Library Sync");
   for (const item of items) {
     expect(item.height, item.label).toBe(25);
@@ -184,5 +184,19 @@ test("the track menu is the same panel, with rekordbox's entries less the cloud"
   await expect(menu.getByRole("menuitem", { name: "Track information" })).toHaveAttribute(
     "aria-disabled",
     "true",
+  );
+});
+
+test("Cue Tools asks before replacing comments on the whole selection", async ({ page }) => {
+  await page.goto("/?writable=1");
+  const cells = page.locator('[role="gridcell"][data-col="title"]');
+  await cells.nth(1).click();
+  await cells.nth(2).click({ modifiers: ["Shift"] });
+  await cells.nth(2).click({ button: "right" });
+  await page.evaluate(() => { Object.assign(window, { __confirmAnswer: false }); });
+  await page.getByRole("menuitem", { name: "Cue Tools" }).hover();
+  await page.getByRole("menuitem", { name: "Replace Track Comments with Hot Cue Comments" }).click();
+  await expect.poll(() => page.evaluate(() => "__confirmed" in window ? window.__confirmed : [])).toContainEqual(
+    expect.stringContaining("Replace comments on 2 tracks"),
   );
 });

@@ -1107,7 +1107,7 @@ fn a_cue_edit_ends_the_redo_branch_and_keeps_undo() {
     assert_eq!(run(details::track_details(s.state(), track.clone())).unwrap().rating, 5);
     assert!(!redone.can_redo);
     assert!(run(commands::undo_edit(s.handle(), s.state())).unwrap().can_redo, "Redo offered again before the cue edit");
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 1_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 1_000, Default::default())).unwrap();
 
     let error = run(commands::redo_edit(s.handle(), s.state())).unwrap_err();
     assert_eq!(error.kind, ErrorKind::NotFound, "the cue edit ended the redo branch");
@@ -1757,7 +1757,7 @@ fn library_backups_are_manual_only() {
     // Every kind of edit opens its own writer; none should copy the database.
     run(commands::set_track_comment(s.handle(), s.state(), vec![track_id(0)], "x".into())).unwrap();
     run(commands::create_playlist(s.handle(), s.state(), "Later".into(), ROOT.into(), None)).unwrap();
-    run(cues::add_cue(s.handle(), s.state(), track_id(0), CueKind::Memory, 1_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track_id(0), CueKind::Memory, 1_000, Default::default())).unwrap();
     run(details::set_track_field(s.handle(), s.state(), vec![track_id(0)], "title".into(), "T".into(), None, None)).unwrap();
     assert!(!backups.exists(), "edits must not back up automatically");
 
@@ -2262,8 +2262,8 @@ fn a_cue_added_through_the_command_is_read_back_and_announced() {
 
     assert!(run(commands::track_cues(s.state(), track.clone())).unwrap().is_empty());
 
-    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('B'), 12_000)).unwrap();
-    let memory = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 30_000)).unwrap();
+    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('B'), 12_000, Default::default())).unwrap();
+    let memory = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 30_000, Default::default())).unwrap();
     let looped = run(cues::add_loop(
         s.handle(),
         s.state(),
@@ -2272,6 +2272,7 @@ fn a_cue_added_through_the_command_is_read_back_and_announced() {
         40_000,
         44_000,
         Some(8.0),
+        Default::default(),
     ))
     .unwrap();
 
@@ -2289,7 +2290,7 @@ fn a_cue_added_through_the_command_is_read_back_and_announced() {
     assert_eq!(row.hot_cues.iter().map(|c| c.0).collect::<String>(), "B");
 
     run(cues::move_cue(s.handle(), s.state(), hot.clone(), 15_000)).unwrap();
-    run(cues::delete_cue(s.handle(), s.state(), memory.clone())).unwrap();
+    run(cues::delete_cue(s.handle(), s.state(), memory.clone(), Default::default())).unwrap();
     let cues = run(commands::track_cues(s.state(), track.clone())).unwrap();
     assert_eq!(cues.len(), 2);
     assert_eq!(cues.iter().find(|c| c.id == hot).unwrap().position_ms, 15_000);
@@ -2309,7 +2310,7 @@ fn a_cue_added_through_the_command_is_read_back_and_announced() {
 fn a_memory_cue_saved_by_the_command_survives_a_library_reopen() {
     let s = shell();
     let track = track_id(4);
-    let added = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 12_500)).unwrap();
+    let added = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 12_500, Default::default())).unwrap();
     let live = run(commands::track_cues(s.state(), track.clone())).unwrap();
     assert_eq!(live.len(), 1);
     assert_eq!((live[0].id.as_str(), live[0].position_ms, live[0].memory), (added.as_str(), 12_500, true));
@@ -2334,6 +2335,7 @@ fn issue_608_collection_cue_read_does_not_accept_linux_usb_file_ids() {
         collection_id.clone(),
         CueKind::Hot('A'),
         25,
+        Default::default(),
     ))
     .unwrap();
     let collection_cues = run(commands::track_cues(s.state(), collection_id)).unwrap();
@@ -2450,21 +2452,22 @@ fn cue_announcements(s: &Shell) -> impl Fn(usize) -> Vec<String> {
 }
 
 #[test]
-fn memory_cues_are_converted_into_the_free_hot_slots_in_position_order_and_each_one_is_announced() {
+fn memory_cues_are_converted_into_the_free_hot_slots_in_position_order() {
     let s = shell();
     let track = track_id(5);
     let announced = cue_announcements(&s);
 
     // B is taken before the conversion, so the three memory cues take the
     // letters left: A, C and D, in order of position rather than of adding.
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('B'), 1_000)).unwrap();
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 30_000)).unwrap();
-    run(cues::add_loop(s.handle(), s.state(), track.clone(), CueKind::Memory, 10_000, 14_000, Some(8.0))).unwrap();
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 50_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('B'), 1_000, Default::default())).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 30_000, Default::default())).unwrap();
+    run(cues::add_loop(s.handle(), s.state(), track.clone(), CueKind::Memory, 10_000, 14_000, Some(8.0), Default::default())).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 50_000, Default::default())).unwrap();
     assert_eq!(announced(4).len(), 4, "the four cues that set the track up");
 
-    let made = run(cues::convert_memory_cues_to_hot(s.handle(), s.state(), track.clone())).unwrap();
+    let made = run(cues::cue_tools(s.handle(), s.state(), vec![track.clone()], cues::tools::Tool::CopyMemoryToHot, false)).unwrap();
     assert_eq!(made, 3);
+    assert_eq!(s.changes.lock().unwrap().len(), 1, "one library refresh for the batch");
 
     let cues = run(commands::track_cues(s.state(), track.clone())).unwrap();
     assert_eq!(cues.len(), 7, "the memory cues are kept beside the hot cues they became");
@@ -2485,11 +2488,6 @@ fn memory_cues_are_converted_into_the_free_hot_slots_in_position_order_and_each_
         "the loop stayed a loop when it became a hot cue"
     );
 
-    // One `cues:changed` per cue written, so a deck showing the track
-    // refetches after each of them rather than only at the end.
-    let announced = announced(7);
-    assert_eq!(announced.len(), 7);
-    assert!(announced.iter().all(|t| *t == track));
 }
 
 #[test]
@@ -2501,12 +2499,12 @@ fn a_conversion_stops_at_the_last_free_hot_slot_and_a_track_with_no_memory_cues_
     // Fifteen of the sixteen slots taken, and two memory cues for the one
     // that is left.
     for letter in 'A'..='O' {
-        run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot(letter), 1_000)).unwrap();
+        run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot(letter), 1_000, Default::default())).unwrap();
     }
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 20_000)).unwrap();
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 40_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 20_000, Default::default())).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 40_000, Default::default())).unwrap();
 
-    assert_eq!(run(cues::convert_memory_cues_to_hot(s.handle(), s.state(), track.clone())).unwrap(), 1);
+    assert_eq!(run(cues::cue_tools(s.handle(), s.state(), vec![track.clone()], cues::tools::Tool::CopyMemoryToHot, false)).unwrap(), 1);
     let cues = run(commands::track_cues(s.state(), track.clone())).unwrap();
     assert_eq!(cues.len(), 18, "one cue written, and the memory cue with nowhere to go is untouched");
     assert_eq!(
@@ -2516,19 +2514,16 @@ fn a_conversion_stops_at_the_last_free_hot_slot_and_a_track_with_no_memory_cues_
     );
 
     // Every slot is taken now, so a second conversion writes nothing at all.
-    assert_eq!(run(cues::convert_memory_cues_to_hot(s.handle(), s.state(), track.clone())).unwrap(), 0);
+    assert_eq!(run(cues::cue_tools(s.handle(), s.state(), vec![track.clone()], cues::tools::Tool::CopyMemoryToHot, false)).unwrap(), 0);
     assert_eq!(run(commands::track_cues(s.state(), track.clone())).unwrap().len(), 18);
 
     // A track with no memory cues is the same no-op.
     let other = track_id(7);
-    assert_eq!(run(cues::convert_memory_cues_to_hot(s.handle(), s.state(), other.clone())).unwrap(), 0);
+    assert_eq!(run(cues::cue_tools(s.handle(), s.state(), vec![other.clone()], cues::tools::Tool::CopyMemoryToHot, false)).unwrap(), 0);
     assert!(run(commands::track_cues(s.state(), other)).unwrap().is_empty());
 
-    // Seventeen for the setup and one for the conversion: neither no-op
-    // announced anything, because neither wrote anything.
-    let announced = announced(18);
-    assert_eq!(announced.len(), 18);
-    assert!(announced.iter().all(|t| *t == track));
+    assert_eq!(announced(17).len(), 17);
+    assert_eq!(s.changes.lock().unwrap().len(), 1, "no refresh for either no-op");
 }
 
 // ---------------------------------------------------------------- playing
@@ -4363,7 +4358,7 @@ fn each_cue_and_loop_edit_is_one_undo_that_restores_the_exact_rows() {
     let label = |s: &Shell| commands::current_history(&s.state()).undo_label;
 
     let empty = live_cue_rows(&s, &track);
-    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 12_000)).unwrap();
+    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 12_000, Default::default())).unwrap();
     assert_eq!(label(&s).as_deref(), Some("Set Hot Cue"));
     let one = live_cue_rows(&s, &track);
     assert_eq!(undo(&s).redo_label.as_deref(), Some("Set Hot Cue"));
@@ -4372,7 +4367,7 @@ fn each_cue_and_loop_edit_is_one_undo_that_restores_the_exact_rows() {
     redo(&s);
     assert_eq!(live_cue_rows(&s, &track), one, "the same row, the same id, back");
 
-    let looped = run(cues::add_loop(s.handle(), s.state(), track.clone(), CueKind::Memory, 40_000, 44_000, Some(8.0))).unwrap();
+    let looped = run(cues::add_loop(s.handle(), s.state(), track.clone(), CueKind::Memory, 40_000, 44_000, Some(8.0), Default::default())).unwrap();
     assert_eq!(label(&s).as_deref(), Some("Set Loop"));
     let two = live_cue_rows(&s, &track);
     undo(&s);
@@ -4384,11 +4379,11 @@ fn each_cue_and_loop_edit_is_one_undo_that_restores_the_exact_rows() {
     type Step = Box<dyn Fn(&Shell)>;
     let steps: Vec<(&str, Step)> = vec![
         ("Move Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::move_cue(s.handle(), s.state(), hot.clone(), 15_000)).unwrap() })),
-        ("Move Hot Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::move_hot_cue(s.handle(), s.state(), hot.clone(), CueKind::Hot('C'))).unwrap() })),
+        ("Move Hot Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::move_hot_cue(s.handle(), s.state(), hot.clone(), CueKind::Hot('C'), Default::default())).unwrap() })),
         ("Cue Color", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::set_cue_colour(s.handle(), s.state(), hot.clone(), Some(9))).unwrap() })),
-        ("Cue Comment", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::set_cue_comment(s.handle(), s.state(), hot.clone(), "Drop".into())).unwrap() })),
+        ("Cue Comment", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::set_cue_comment(s.handle(), s.state(), hot.clone(), "Drop".into(), Default::default())).unwrap() })),
         ("Active Loop", Box::new({ let looped = looped.clone(); move |s: &Shell| run(cues::set_active_loop(s.handle(), s.state(), looped.clone(), true)).unwrap() })),
-        ("Delete Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::delete_cue(s.handle(), s.state(), hot.clone())).unwrap() })),
+        ("Delete Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::delete_cue(s.handle(), s.state(), hot.clone(), Default::default())).unwrap() })),
     ];
     for (name, step) in steps {
         let before = live_cue_rows(&s, &track);
@@ -4415,22 +4410,22 @@ fn each_cue_and_loop_edit_is_one_undo_that_restores_the_exact_rows() {
     assert!(announced(30).iter().all(|t| *t == track));
 }
 
-/// #504: a whole-track Convert Memory Cues to Hot Cues is one entry; the
+/// #504: a whole-track Copy Memory Cues to Hot Cues is one entry; the
 /// memory cues it read stay where they were through Undo and Redo.
 #[test]
 fn a_conversion_is_one_undo_for_the_whole_track() {
     let s = shell();
     let track = track_id(5);
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 30_000)).unwrap();
-    run(cues::add_loop(s.handle(), s.state(), track.clone(), CueKind::Memory, 10_000, 14_000, None)).unwrap();
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 50_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 30_000, Default::default())).unwrap();
+    run(cues::add_loop(s.handle(), s.state(), track.clone(), CueKind::Memory, 10_000, 14_000, None, Default::default())).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 50_000, Default::default())).unwrap();
     let memory_only = live_cue_rows(&s, &track);
 
-    assert_eq!(run(cues::convert_memory_cues_to_hot(s.handle(), s.state(), track.clone())).unwrap(), 3);
+    assert_eq!(run(cues::cue_tools(s.handle(), s.state(), vec![track.clone()], cues::tools::Tool::CopyMemoryToHot, false)).unwrap(), 3);
     let converted = live_cue_rows(&s, &track);
     assert_eq!(converted.len(), 6);
     let history = commands::current_history(&s.state());
-    assert_eq!(history.undo_label.as_deref(), Some("Convert Memory Cues to Hot Cues"));
+    assert_eq!(history.undo_label.as_deref(), Some("Copy Memory Cues to Hot Cues"));
 
     let undone = undo(&s);
     assert_eq!(live_cue_rows(&s, &track), memory_only, "one Undo takes all three hot cues away");
@@ -4448,7 +4443,7 @@ fn undo_of_a_cue_changed_since_is_refused_and_keeps_the_newer_change() {
     let rated = track_id(7);
     run(commands::set_track_rating(s.handle(), s.state(), vec![rated.clone()], 4)).unwrap();
     let track = track_id(4);
-    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 12_000)).unwrap();
+    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 12_000, Default::default())).unwrap();
     run(cues::move_cue(s.handle(), s.state(), hot.clone(), 20_000)).unwrap();
 
     external(&s).move_cue(&hot, 33_000).unwrap();
@@ -4477,9 +4472,9 @@ fn undo_of_a_cue_changed_since_is_refused_and_keeps_the_newer_change() {
 fn undo_leaves_the_track_s_other_cues_as_they_are_now() {
     let s = shell();
     let track = track_id(4);
-    let first = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 1_000)).unwrap();
-    let second = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 2_000)).unwrap();
-    run(cues::set_cue_comment(s.handle(), s.state(), first.clone(), "Intro".into())).unwrap();
+    let first = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 1_000, Default::default())).unwrap();
+    let second = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Memory, 2_000, Default::default())).unwrap();
+    run(cues::set_cue_comment(s.handle(), s.state(), first.clone(), "Intro".into(), Default::default())).unwrap();
     external(&s).move_cue(&second, 9_000).unwrap();
 
     undo(&s);
@@ -4494,8 +4489,8 @@ fn undo_leaves_the_track_s_other_cues_as_they_are_now() {
 fn undo_of_a_delete_is_refused_when_the_pad_was_set_again() {
     let s = shell();
     let track = track_id(4);
-    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('B'), 1_000)).unwrap();
-    run(cues::delete_cue(s.handle(), s.state(), hot)).unwrap();
+    let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('B'), 1_000, Default::default())).unwrap();
+    run(cues::delete_cue(s.handle(), s.state(), hot, Default::default())).unwrap();
     external(&s).add_cue(&track, 2, 7_000).unwrap(); // Hot Cue B, over LINK or in rekordbox
     let newer = live_cue_rows(&s, &track);
 
@@ -4513,7 +4508,7 @@ fn undo_of_a_delete_is_refused_when_the_pad_was_set_again() {
 fn redo_of_a_cue_is_refused_when_the_pad_was_set_since() {
     let s = shell();
     let track = track_id(4);
-    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 1_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 1_000, Default::default())).unwrap();
     undo(&s);
     external(&s).add_cue(&track, 1, 5_000).unwrap();
 
@@ -4533,7 +4528,7 @@ fn a_cue_edit_after_an_undo_ends_the_redo_branch() {
     let track = track_id(7);
     run(commands::set_track_rating(s.handle(), s.state(), vec![track.clone()], 4)).unwrap();
     assert!(undo(&s).can_redo);
-    run(cues::add_cue(s.handle(), s.state(), track, CueKind::Memory, 1_000)).unwrap();
+    run(cues::add_cue(s.handle(), s.state(), track, CueKind::Memory, 1_000, Default::default())).unwrap();
     assert!(!commands::current_history(&s.state()).can_redo);
 }
 

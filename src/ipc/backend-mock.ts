@@ -1,3 +1,4 @@
+import { loadPreferences } from "@/lib/preferences";
 import { formatShortDate, formatEpochDate } from "@/lib/format";
 /**
  * In-browser stand-in for the Rust backend.
@@ -16,7 +17,7 @@ import { rowMemoryCueColours } from "@/lib/memoryCueColours";
 import { shiftByGridBeats } from "@/lib/player";
 
 import type {
-  AppErrorDto, Backend, JogImageState, Backup, BackupProgress, BackupSizes, Cue, DeckEvent, Device, DeviceSettings, Edits, ExplorerRoot, ExportReport,
+  AppErrorDto, Backend, JogImageState, Backup, BackupProgress, BackupSizes, Cue, CueTool, DeckEvent, Device, DeviceSettings, Edits, ExplorerRoot, ExportReport,
   DatabaseDrive, EditHistoryState, FilterValues, GridState, LibraryProblem, LibrarySummary, Limiter, LinkPeerSeen, LinkStatus, RelatedCriterion, RowDto, SortKey,
   SelectionDetails, SmartRule, StickDefaults, SyncPlaylist, SyncProgress, Tick, TrackDetails, TrackField,
   PreferencesRequest, RelocateProgress, RelocateReport, RelocateSearch, UpdateCheck, UpdateProgress, UpdateReady, ExportProgress,
@@ -1685,6 +1686,10 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         id, positionMs, outMs: 0, letter: kind === "memory" ? "" : kind.hot, memory: kind === "memory",
         colour: NO_COLOUR,
       });
+      if (kind !== "memory" && loadPreferences().cues.autoMemory) {
+        const hot = cuesOf(track).find(cue => cue.id === id);
+        if (hot) copyCue(cuesOf(track), hot, true);
+      }
       return cuesChanged(track, id);
     },
     addLoop: (track, kind, inMs, outMs) => {
@@ -1698,6 +1703,10 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         id, positionMs: inMs, outMs, letter: kind === "memory" ? "" : kind.hot, memory: kind === "memory",
         colour: NO_COLOUR,
       });
+      if (kind !== "memory" && loadPreferences().cues.autoMemory) {
+        const hot = cuesOf(track).find(cue => cue.id === id);
+        if (hot) copyCue(cuesOf(track), hot, true);
+      }
       return cuesChanged(track, id);
     },
     setCueColour: (cueId, colour) => {
@@ -1716,7 +1725,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         const cue = list.find((item) => item.id === cueId);
         if (!cue) continue;
         cue.comment = comment;
-        return cuesChanged(trackId, undefined);
+        return cuesChanged(trackId, undefined, !cue.memory);
       }
       return refuse(`no cue ${cueId}`);
     },
@@ -1732,22 +1741,31 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       }
       return refuse(`no cue ${cueId}`);
     },
-    convertMemoryCuesToHot: (track) => {
-      const cues = cuesOf(track);
-      const taken = new Set(cues.map((c) => c.letter));
-      const free = [..."ABCDEFGHIJKLMNOP"].filter((letter) => !taken.has(letter));
-      const memory = cues.filter((c) => c.memory).sort((a, b) => a.positionMs - b.positionMs);
-      let made = 0;
-      for (const cue of memory) {
-        const letter = free.shift();
-        if (letter === undefined) break;
-        cues.push({
-          id: `cue-${nextCueId++}`, positionMs: cue.positionMs, outMs: cue.outMs, letter, memory: false,
-          colour: NO_COLOUR,
-        });
-        made += 1;
+    cueTools: async (tracks, tool) => {
+      const labels = {
+        copyHotToMemory: "Copy Hot Cues to Memory Cues",
+        copyMemoryToHot: "Copy Memory Cues to Hot Cues",
+        replaceCueComments: "Replace Track Comments with Hot Cue Comments",
+      };
+      const { syncComments } = loadPreferences().cues;
+      const changes: { undo: () => void; redo: () => void }[] = [];
+      let count = 0;
+      for (const track of tracks) {
+        const row = all[Number(track) - 100000];
+        if (!row) return refuse(`no track ${track}`);
+        const change = planCueEdit(track, row.comment, tool, syncComments);
+        if (!change) continue;
+        changes.push(change);
+        count += change.count;
       }
-      return cuesChanged(track, made);
+      if (!changes.length) return 0;
+      for (const change of changes) change.redo();
+      await recordEdit({
+        label: labels[tool],
+        undo: () => changes.forEach(change => change.undo()),
+        redo: () => changes.forEach(change => change.redo()),
+      });
+      return count;
     },
     moveCue: (cue, positionMs) => {
       const found = findCue(cue);
@@ -1770,7 +1788,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         else if (from > to && at >= to && at < from) other.letter = String.fromCharCode(at + 1);
       }
       found.cue.letter = letter;
-      return cuesChanged(found.track, undefined);
+      return cuesChanged(found.track, undefined, true);
     },
     clearDuplicateHotCue: (track, letter, expected) => {
       const list = cuesOf(track);
@@ -1781,14 +1799,14 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         return failed("conflict", "the track's cues have changed since");
       }
       for (const cue of slot) list.splice(list.indexOf(cue), 1);
-      return cuesChanged(track, undefined);
+      return cuesChanged(track, undefined, true);
     },
     deleteCue: (cue) => {
       const found = findCue(cue);
       if (!found) return notFound(`no cue ${cue}`);
       const list = cuesOf(found.track);
       list.splice(list.indexOf(found.cue), 1);
-      return cuesChanged(found.track, undefined);
+      return cuesChanged(found.track, undefined, !found.cue.memory);
     },
     gridEdit: (track, edit, options) => {
       if (track.startsWith("file:") && !options?.deviceSource) return refuse("Reload this track from its device library before editing its grid.");
@@ -2075,7 +2093,51 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     }
     return null;
   };
-  const cuesChanged = <T>(track: string, value: T): Promise<T> => {
+  const copyCue = (rows: Cue[], source: Cue, memory: boolean) => {
+    const targets = rows.filter(cue => cue.memory === memory);
+    if (targets.some(cue => Math.abs(cue.positionMs - source.positionMs) <= 20)) return;
+    if (memory && targets.length >= 10) return;
+    const letter = memory ? "" : [..."ABCDEFGHIJKLMNOP"].find(slot => targets.every(cue => cue.letter !== slot));
+    if (letter === undefined) return;
+    rows.push({ ...source, id: `cue-${nextCueId++}`, memory, letter, colour: NO_COLOUR, activeLoop: false });
+  };
+  const planCueEdit = (track: string, old: string, tool: CueTool, syncComments: boolean) => {
+    const comments = tool === "replaceCueComments";
+    const before = cuesOf(track);
+    const after = comments ? before : copyCues(before, tool === "copyHotToMemory");
+    const copied = after.length - before.length;
+    if (!comments && !copied) return null;
+    // A track with no named hot cue keeps whatever comment it has.
+    const next = comments || (tool === "copyMemoryToHot" && syncComments) ? cueSummary(after) || old : old;
+    if (!copied && next === old) return null;
+    const apply = (cues: Cue[], comment: string) => {
+      cueStore.set(track, cues);
+      setComment(track, comment);
+      syncRow(track);
+    };
+    return { count: comments ? 1 : copied, undo: () => apply(before, old), redo: () => apply(after, next) };
+  };
+  const copyCues = (rows: Cue[], memory: boolean) => {
+    const after = [...rows];
+    const sources = rows.filter(cue => cue.memory !== memory).sort((a, b) => a.positionMs - b.positionMs);
+    for (const source of sources) copyCue(after, source, memory);
+    return after;
+  };
+  const cueSummary = (rows: Cue[]) => rows.filter(cue => !cue.memory && cue.comment?.trim() && !cue.comment.trim().startsWith("Cue "))
+    .sort((a, b) => a.letter.localeCompare(b.letter))
+    .map(cue => `${cue.letter}: ${cue.comment?.trim()}`).join(", ");
+  const setComment = (track: string, comment: string) => {
+    const row = all[Number(track) - 100000];
+    if (row) row.comment = comment;
+    const detail = details.get(track);
+    if (detail) detail.comment = comment;
+  };
+  const cuesChanged = <T>(track: string, value: T, namesChanged = false): Promise<T> => {
+    const summary = namesChanged && loadPreferences().cues.syncComments ? cueSummary(cuesOf(track)) : "";
+    if (summary) {
+      setComment(track, summary);
+      void bump();
+    }
     syncRow(track);
     for (const listener of cueListeners) listener(track);
     return wait(value);

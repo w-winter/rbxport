@@ -140,10 +140,9 @@ pub(crate) enum LibraryEdit {
     MyTagOrder(rbl_db::write::MyTagOrder),
     /// One My Tag dragged within its category or into another.
     MyTagMove(rbl_db::write::MyTagMove),
-    /// One cue or loop command on one track (#504): an add, move, slot,
-    /// colour, comment, Active Loop or delete, or a whole Convert Memory
-    /// Cues to Hot Cues.
+    /// One cue or loop command, including any paired memory cue.
     Cues(rbl_db::write::CueRevision),
+    CueTools(crate::cues::tools::Batch),
     /// A playlist, folder or intelligent playlist made (#500). Undo
     /// tombstones the same row unless something has been put in it since.
     CreatePlaylist(rbl_db::write::PlaylistCreation),
@@ -182,6 +181,7 @@ impl LibraryEdit {
             Self::RenamePlaylist(_) | Self::MovePlaylist(_) | Self::ReplacePlaylist(_) | Self::CreatePlaylist(_) => false,
             Self::SortPlaylists(edit) => edit.is_empty(),
             Self::Cues(edit) => edit.is_empty(),
+            Self::CueTools(batch) => batch.is_empty(),
             Self::PlaylistEdit(edit) => edit.is_empty(),
             Self::Relocate(edit) => edit.is_empty(),
             Self::ListRemoval(edit) => edit.is_empty(),

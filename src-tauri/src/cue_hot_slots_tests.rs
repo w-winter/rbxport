@@ -400,3 +400,80 @@ fn clearing_a_duplicate_imported_hot_slot_is_atomic_and_undoable() {
     assert!(matches!(refused, rbl_db::DbError::Conflict(ref reason) if reason == "Hot Cue E has been set since"));
     assert_eq!(fixture.writer.cue_rows(&track).unwrap(), with_replacement);
 }
+
+#[test]
+fn cue_tools_copy_once_and_undo_both_tracks_together() {
+    use super::tools::{batch, Tool};
+    let mut f = Fixture::new();
+    let w = &mut f.writer;
+    let tracks = [track_id(0), track_id(1)];
+    for id in &tracks {
+        let hot = apply(w, addition(id, 'B', true)).unwrap();
+        w.set_cue_comment(&hot.cue, "break").unwrap();
+        w.add_cue(id, 0, 9000).unwrap();
+    }
+    let (edit, count) = batch(w, &tracks, Tool::CopyHotToMemory, false).unwrap();
+    assert_eq!(count, 2);
+    assert!(batch(w, &tracks, Tool::CopyHotToMemory, false).unwrap().0.is_empty());
+    let location = w.library().location().clone();
+    let db = Library::open(location.clone(), OpenMode::ReadOnly).unwrap();
+    let state = AppState::with_backups(f.root.path().join("app-backups"));
+    state.set_library(rbl_index::load(&db).unwrap().0, false, db.schema().db_version, 0, location);
+    state.edit_history.lock().record(LibraryEdit::CueTools(edit), "Copy Hot Cues to Memory Cues");
+    crate::commands::step_history(&state, true).unwrap();
+    for id in &tracks {
+        assert_eq!(w.cue_rows(id).unwrap().iter().filter_map(|row| row.memory_entry()).count(), 1);
+    }
+    crate::commands::step_history(&state, false).unwrap();
+    for id in &tracks {
+        let rows = w.cue_rows(id).unwrap();
+        let copied = rows.iter().find(|row| row.memory_entry().is_some_and(|(_, start, end)| (start, end) == (1000, 3000))).unwrap();
+        assert_eq!(copied.note(), "break");
+    }
+    batch(w, &tracks, Tool::CopyMemoryToHot, false).unwrap();
+    assert!(batch(w, &tracks, Tool::CopyMemoryToHot, false).unwrap().0.is_empty());
+    for id in &tracks {
+        let rows = w.cue_rows(id).unwrap();
+        assert_eq!(rows.iter().filter_map(|r| r.hot_kind()).count(), 2);
+        assert!(rows.iter().any(|r| r.hot_kind() == Some(1) && r.points().0 == 9000));
+    }
+}
+
+#[test]
+fn automatic_memory_is_independent_and_comments_follow_only_hot_edits() {
+    use super::tools::{automate, batch, Options, Tool};
+    let mut f = Fixture::new();
+    let w = &mut f.writer;
+    let track = track_id(0);
+    let comment = |w: &Writer| w.library().connection().query_row(
+        "SELECT Commnt FROM djmdContent WHERE ID = ?1", [&track], |r| r.get::<_, String>(0)
+    ).unwrap();
+    let edit = |w: &mut Writer, action| automate(w, action, Options { auto_memory: true, sync_comments: true }).unwrap().0.cue;
+    w.set_comment(&track, "previous").unwrap();
+    let b = edit(w, addition(&track, 'B', true));
+    let a = edit(w, addition(&track, 'A', false));
+    let name = |w: &mut Writer, id: &str, note: &str| {
+        edit(w, CueEdit::Comment { cue: id.into(), comment: note.into() });
+    };
+    name(w, &b, "drop");
+    name(w, &a, "intro");
+    assert_eq!(comment(w), "A: intro, B: drop");
+    edit(w, CueEdit::Slot { cue: a.clone(), kind: CueKind::Hot('B') });
+    assert_eq!(comment(w), "A: drop, B: intro");
+    name(w, &a, "Cue 2");
+    assert_eq!(comment(w), "A: drop");
+    edit(w, CueEdit::Delete { cue: b });
+    let rows = w.cue_rows(&track).unwrap();
+    let memory: Vec<_> = rows.iter().filter_map(|r| r.memory_entry()).collect();
+    assert_eq!(memory.len(), 2);
+    // No hot cue has a name now, so a comment of the user's own stays put.
+    w.set_comment(&track, "my notes").unwrap();
+    name(w, &a, "Cue 9");
+    assert_eq!(comment(w), "my notes");
+    name(w, memory.first().unwrap().0, "memory");
+    assert_eq!(comment(w), "my notes");
+    let (unchanged, count) = batch(w, &[track.clone()], Tool::ReplaceCueComments, false).unwrap();
+    assert!(unchanged.is_empty());
+    assert_eq!(count, 0);
+    assert_eq!(comment(w), "my notes");
+}

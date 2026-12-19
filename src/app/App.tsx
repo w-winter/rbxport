@@ -33,7 +33,7 @@ import type { TrackSearchField } from "@/lib/search";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { droppedFilePaths, getBackend, rememberDroppedFileLocations, subscribeNativeFileDrops } from "@/ipc/client";
 import type {
-  Backend, DeckId, DeckTick, Device, ImportReport, LibraryProblem, LibrarySummary, RowDto, SortColumn, TrackField, TreeNode, ViewSpec,
+  Backend, CueTool, DeckId, DeckTick, Device, ImportReport, LibraryProblem, LibrarySummary, RowDto, SortColumn, TrackField, TreeNode, ViewSpec,
 } from "@/ipc/types";
 import { TREE_ROOT } from "@/ipc/types";
 import { TrackTable, type TrackDrag } from "@/views/browser/TrackTable";
@@ -2194,23 +2194,29 @@ function AppBody() {
     [write],
   );
 
-  const convertMemoryCues = useCallback(
-    (row: RowDto) => {
-      void (async () => {
-        const backend = await getBackend();
-        try {
-          const made = await backend.edits.convertMemoryCuesToHot(row.id);
-          report(
-            made === 0
-              ? "No memory cue to convert, or every hot cue slot is taken."
-              : `${made} memory cue${made === 1 ? "" : "s"} converted to hot cues.`,
-          );
-        } catch (e) {
-          refuse(e instanceof Error ? e.message : "The cues could not be converted.");
-        }
-      })();
+  const runCueTool = useCallback(
+    async (ids: readonly string[], tool: CueTool) => {
+      if (advancedPrefs.protectLibrary) {
+        refuse(refusal(true));
+        return;
+      }
+      const backend = await getBackend();
+      try {
+        const comments = tool === "replaceCueComments";
+        if (comments && !await backend.confirm(
+          `Replace comments on ${ids.length} track${ids.length === 1 ? "" : "s"} with hot cue names? Tracks without named hot cues keep their current comments.`,
+          { yes: t("Replace"), no: t("Cancel") },
+        )) return;
+        const count = await backend.edits.cueTools(ids, tool);
+        const plural = count === 1 ? "" : "s";
+        if (comments) report(`${count} track comment${plural} changed.`);
+        else if (count) report(`${count} cue${plural} copied.`);
+        else report("No new cues to copy or no free slots.");
+      } catch (e) {
+        refuse(e instanceof Error ? e.message : "The cue edit failed.");
+      }
     },
-    [report, refuse],
+    [advancedPrefs.protectLibrary, refuse, report, t],
   );
 
   // Asked first, as rekordbox asks: the tracks leave every playlist as well
@@ -3578,7 +3584,7 @@ function AppBody() {
   const subList = useMemo(() => ({
     loadedTracks, onDragTracks: receiveTrackDrag, onDragError: refuse, players: deckCount(layout), onLoadTrack: loadTrack,
     onShowInformation: showInformation, onShowInFinder: revealTrack, onRate: rateTrack,
-    onComment: commentTrack, onEditColor: editTrackColor, onRenameColors: renameColors, onResetPlayCount: resetPlayCount, onConvertMemoryCues: convertMemoryCues,
+    onComment: commentTrack, onEditColor: editTrackColor, onRenameColors: renameColors, onResetPlayCount: resetPlayCount, onCueTool: runCueTool,
     onRemoveFromCollection: removeFromCollection, onImportToCollection: importToCollection,
     onAutoRelocate: autoRelocate, onRelocate: relocate,
     onAnalysisLock: analysisLock, onAddToPlaylist: addToPlaylist, onAddToTagList: addToTagList,
@@ -3592,7 +3598,7 @@ function AppBody() {
     onDropFilesIntoPlaylist: importDroppedFilesTo, onAnalyseTracks: analyseTracks,
   }), [
     loadedTracks, receiveTrackDrag, layout, loadTrack, openInDeckA, showInformation, revealTrack, rateTrack, commentTrack, editTrackColor, renameColors, resetPlayCount,
-    convertMemoryCues, removeFromCollection, importToCollection, autoRelocate, relocate, analysisLock, addToPlaylist,
+    runCueTool, removeFromCollection, importToCollection, autoRelocate, relocate, analysisLock, addToPlaylist,
     addToTagList, removeFromTagList, reloadTag, exportTrackTo, menuPlaylists, menuDevices,
     editTrackField, readOnly, explainEditLock, pendingEdits, draggedTracks, addDraggedTo,
     removeTracksFromPlaylist, removeTracksFromHistory, reorderPlaylist, importDroppedFilesTo,
@@ -3859,7 +3865,7 @@ function AppBody() {
           onRemoveFromPlaylist={removeFromPlaylist}
           onRemoveFromHistory={removeFromHistory}
           onResetPlayCount={resetPlayCount}
-          onConvertMemoryCues={convertMemoryCues}
+          onCueTool={runCueTool}
           onRemoveFromCollection={removeFromCollection}
           onAutoRelocate={autoRelocate}
           onRelocate={relocate}

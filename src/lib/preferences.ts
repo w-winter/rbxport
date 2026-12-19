@@ -387,6 +387,7 @@ export interface Preferences {
   view: ViewPreferences;
   audio: AudioPreferences;
   analysis: AnalysisPreferences;
+  cues: { autoMemory: boolean; syncComments: boolean };
   djSystem: DjSystemPreferences;
   advanced: AdvancedPreferences;
   keyboard: KeyboardPreferences;
@@ -458,6 +459,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
     detectKey: true,
     stageOrder: [],
   },
+  cues: { autoMemory: false, syncComments: false },
   djSystem: {
     waveformColor: "3band",
     waveformPosition: "center",
@@ -587,6 +589,7 @@ export function sanitisePreferences(value: unknown): Preferences {
   const view = part<ViewPreferences>(raw.view);
   const audio = part<AudioPreferences>(raw.audio);
   const analysis = part<AnalysisPreferences>(raw.analysis);
+  const cues = part<Preferences["cues"]>(raw.cues);
   const dj = part<DjSystemPreferences>(raw.djSystem);
   const advanced = part<AdvancedPreferences>(raw.advanced);
   const keyboard = part<KeyboardPreferences>(raw.keyboard);
@@ -645,6 +648,10 @@ export function sanitisePreferences(value: unknown): Preferences {
       writeKeyTag: bool(analysis.writeKeyTag, d.analysis.writeKeyTag),
       detectKey: bool(analysis.detectKey, d.analysis.detectKey),
       stageOrder: [...new Set(strings(analysis.stageOrder))],
+    },
+    cues: {
+      autoMemory: bool(cues.autoMemory, d.cues.autoMemory),
+      syncComments: bool(cues.syncComments, d.cues.syncComments),
     },
     djSystem: {
       waveformColor: oneOf(dj.waveformColor, WAVEFORM_COLORS, d.djSystem.waveformColor),

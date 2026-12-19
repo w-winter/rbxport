@@ -959,6 +959,8 @@ pub struct CueRow {
 }
 
 impl CueRow {
+    pub fn id(&self) -> &str { &self.id }
+
     fn column(&self, name: &str) -> Option<&Value> {
         CUE_STATE.iter().position(|c| *c == name).and_then(|i| self.values.get(i))
     }
@@ -996,8 +998,36 @@ impl CueRow {
             || !matches!(kind, 0 | 4) {
             return None;
         }
-        let point = |name| u32::try_from(number(name).max(0)).unwrap_or(0);
-        Some((&self.id, point("InMsec"), point("OutMsec")))
+        let (start, end) = self.points();
+        Some((&self.id, start, end))
+    }
+
+    pub fn points(&self) -> (u32, u32) {
+        let point = |name| {
+            let value = crate::details::number_value(self.column(name).unwrap_or(&Value::Null));
+            u32::try_from(value.max(0)).unwrap_or(0)
+        };
+        (point("InMsec"), point("OutMsec"))
+    }
+
+    pub fn beat_loop(&self) -> Option<(u16, u16)> {
+        let size = u32::try_from(crate::details::number_value(self.column("BeatLoopSize")?)).ok()?;
+        let numerator = u16::try_from(size >> 16).ok()?;
+        let denominator = u16::try_from(size & 0xffff).ok()?;
+        (numerator != 0 && denominator != 0).then_some((numerator, denominator))
+    }
+
+    pub fn note(&self) -> &str {
+        match self.column("Comment") {
+            Some(Value::Text(note)) => note,
+            _ => "",
+        }
+    }
+
+    pub fn hot_letter(&self) -> Option<char> {
+        let kind = i64::from(self.hot_kind()?);
+        let index = HOT_CUE_SLOTS.iter().position(|&slot| slot == kind)?;
+        ('A'..='P').nth(index)
     }
 
     /// The same row, soft-deleted: what an added cue was before it was added.
@@ -1035,6 +1065,10 @@ impl CueRevision {
             })
             .collect();
         Self { content: content.to_owned(), steps }
+    }
+
+    pub fn touches_hot_cue(&self) -> bool {
+        self.steps.iter().any(|(before, after)| before.hot_kind().is_some() || after.hot_kind().is_some())
     }
 
     /// Folds a later command on the same track into this one, as one entry:

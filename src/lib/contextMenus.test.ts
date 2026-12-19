@@ -53,7 +53,7 @@ describe("TRACK_MENU", () => {
       "Auto Load Hot Cue",
       "Reset DJ Play Count",
       "Add New Analysis Data",
-      "Convert Memory Cues to Hot Cues",
+      "Cue Tools",
       "Remove from Playlist",
       "Remove from Collection",
       "Remove from History",
@@ -76,6 +76,7 @@ describe("TRACK_MENU", () => {
       "Track Type",
       "Export Track",
       "Auto Load Hot Cue",
+      "Cue Tools",
       "Track information",
     ]);
   });
@@ -362,7 +363,7 @@ describe("the Explorer's track menu, against rekordbox's", () => {
   const live = (loose: boolean) =>
     entriesOf(rows).filter((e) => enabled(e, { ...explorer, loose })).map((e) => e.label);
 
-  it("draws rekordbox's rows, with no Convert Memory Cues to Hot Cues", () => {
+  it("draws rekordbox's rows, with no Cue Tools", () => {
     expect(entriesOf(rows).map((e) => e.label)).toEqual([
       "Load", "Import To Collection", "Analyze Track", "Analysis Lock", "Add To Playlist", "Add To Tag List",
       "Reload Tag", "Get Info from iTunes", "Track Type", "Export Track", "Auto Load Hot Cue",
@@ -371,7 +372,7 @@ describe("the Explorer's track menu, against rekordbox's", () => {
     ]);
     expect(rows.filter((row) => row === SEPARATOR)).toHaveLength(7);
     // The rest of the browser keeps it, as rekordbox's Collection does.
-    expect(entriesOf(trackMenuFor(2)).map((e) => e.label)).toContain("Convert Memory Cues to Hot Cues");
+    expect(entriesOf(trackMenuFor(2)).map((e) => e.label)).toContain("Cue Tools");
   });
 
   it("over an imported file, is a track's menu: the one rekordbox draws", () => {
