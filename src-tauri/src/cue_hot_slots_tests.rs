@@ -434,7 +434,7 @@ fn cue_tools_copy_once_and_undo_both_tracks_together() {
     assert!(batch(w, &tracks, Tool::CopyMemoryToHot, false).unwrap().0.is_empty());
     for id in &tracks {
         let rows = w.cue_rows(id).unwrap();
-        assert_eq!(rows.iter().filter_map(|r| r.hot_kind()).count(), 2);
+        assert_eq!(rows.iter().filter_map(rbl_db::write::CueRow::hot_kind).count(), 2);
         assert!(rows.iter().any(|r| r.hot_kind() == Some(1) && r.points().0 == 9000));
     }
 }
@@ -472,7 +472,7 @@ fn automatic_memory_is_independent_and_comments_follow_only_hot_edits() {
     assert_eq!(comment(w), "my notes");
     name(w, memory.first().unwrap().0, "memory");
     assert_eq!(comment(w), "my notes");
-    let (unchanged, count) = batch(w, &[track.clone()], Tool::ReplaceCueComments, false).unwrap();
+    let (unchanged, count) = batch(w, std::slice::from_ref(&track), Tool::ReplaceCueComments, false).unwrap();
     assert!(unchanged.is_empty());
     assert_eq!(count, 0);
     assert_eq!(comment(w), "my notes");
