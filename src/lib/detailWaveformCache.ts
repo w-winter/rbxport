@@ -49,6 +49,34 @@ export async function loadDetailWaveform(
   return pending;
 }
 
+/**
+ * Each track's detail levels (`Backend.trackDetailLevels`). Kept apart from
+ * the tag bytes: they come from the audio, so an analysis rewriting or
+ * drawing the track's tags leaves them as they are, and reading them again
+ * would decode the whole file. A track whose audio could not be read is
+ * asked again next time.
+ */
+const levelsByTrack = new Map<string, Promise<Uint16Array>>();
+
+export function loadDetailLevels(trackId: string): Promise<Uint16Array> {
+  const cached = levelsByTrack.get(trackId);
+  if (cached) return cached;
+  const pending = (async () => {
+    try {
+      const backend = await getBackend();
+      return await backend.trackDetailLevels(trackId);
+    } catch {
+      // The detail keeps its tags' own heights.
+      return new Uint16Array();
+    }
+  })();
+  levelsByTrack.set(trackId, pending);
+  void pending.then((levels) => {
+    if (levels.length === 0 && levelsByTrack.get(trackId) === pending) levelsByTrack.delete(trackId);
+  });
+  return pending;
+}
+
 /** Drops a track's bytes: its analysis was rewritten, or drew further. */
 export function forgetDetailWaveform(trackId: string): void {
   editions.set(trackId, (editions.get(trackId) ?? 0) + 1);

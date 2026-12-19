@@ -36,7 +36,8 @@ const ENVELOPE_DECAY: [f32; 3] = [0.99, 0.98, 0.97];
 /// in `PWV3`.
 const WHITENESS: [f64; 7] = [0.875, 0.75, 0.625, 0.5, 0.375, 0.25, 0.125];
 
-/// The section payloads, each as rekordbox stores it after its section header.
+/// The section payloads, each as rekordbox stores it after its section header,
+/// and the detail levels a deck draws from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Waves {
     /// Low, mid and high gain as a percentage: the "wave normalize coefficient".
@@ -51,6 +52,11 @@ pub struct Waves {
     pub pwv5: Vec<u8>,
     /// 150 points a second of one byte.
     pub pwv3: Vec<u8>,
+    /// `pwv5`'s points, each its peak against the whole track's loudest,
+    /// 0 to 65,535: the level before `PWV5` squares it into five bits, which
+    /// leaves anything 15 dB under the loudest peak at 0. Not a section; the
+    /// deck's blue and RGB details draw their heights from it.
+    pub detail_levels: Vec<u16>,
     /// Blue overview: 400 packed whiteness/height bytes.
     pub pwav: Vec<u8>,
     /// Tiny blue overview: 100 height bytes.
@@ -135,6 +141,7 @@ impl WaveCreator {
             pwv4: colour_preview(&self.per_ms, &columns),
             pwv5: colour_detail(&self.per_ms, &points),
             pwv3: self.blue.finish(),
+            detail_levels: detail_levels(&self.per_ms, &points),
         }
     }
 }
@@ -555,8 +562,7 @@ fn colour_preview(per_ms: &PerMs, columns: &[(usize, usize)]) -> Vec<u8> {
 /// height. The colours come from the bands' peaks over windows of ±12, ±1 and
 /// 0 ms; the height from the point's peak against the whole track's.
 fn colour_detail(per_ms: &PerMs, points: &[(usize, usize)]) -> Vec<u8> {
-    let magnitude = |at: usize| f64::from(per_ms.top[at]).abs().max(f64::from(per_ms.bottom[at]).abs()).min(32767.0);
-    let loudest = (0..per_ms.len()).map(magnitude).fold(0.0, f64::max);
+    let loudest = loudest(per_ms);
     let most = |values: &[i16]| f32::from(values.iter().copied().fold(0, i16::max));
     points
         .iter()
@@ -566,13 +572,42 @@ fn colour_detail(per_ms: &PerMs, points: &[(usize, usize)]) -> Vec<u8> {
                 most(window(&per_ms.detail[1], first, last, 1)),
                 most(window(&per_ms.detail[2], first, last, 0)),
             );
-            let top = per_ms.top[first..=last].iter().copied().max().unwrap_or(0);
-            let bottom = per_ms.bottom[first..=last].iter().copied().min().unwrap_or(0);
-            let peak = f64::from(top).abs().max(f64::from(bottom).abs()).min(32767.0);
+            let peak = point_peak(per_ms, first, last);
             let height = if loudest < 1.0 { 0 } else { u16::from(height_of(peak, loudest)) & 31 };
             (red << 13 | green << 10 | blue << 7 | height << 2).to_be_bytes()
         })
         .collect()
+}
+
+/// [`Waves::detail_levels`]: `colour_detail`'s peaks, unsquared and to 16 bits.
+fn detail_levels(per_ms: &PerMs, points: &[(usize, usize)]) -> Vec<u16> {
+    let loudest = loudest(per_ms);
+    points
+        .iter()
+        .map(|&(first, last)| {
+            if loudest < 1.0 {
+                return 0;
+            }
+            let level = point_peak(per_ms, first, last) / loudest * f64::from(u16::MAX);
+            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "a share of the loudest peak, 0 to u16::MAX")]
+            let level = level.round() as u16;
+            level
+        })
+        .collect()
+}
+
+/// The largest raw sample magnitude over a point's milliseconds.
+fn point_peak(per_ms: &PerMs, first: usize, last: usize) -> f64 {
+    let top = per_ms.top[first..=last].iter().copied().max().unwrap_or(0);
+    let bottom = per_ms.bottom[first..=last].iter().copied().min().unwrap_or(0);
+    f64::from(top).abs().max(f64::from(bottom).abs()).min(32767.0)
+}
+
+/// The whole track's largest raw sample magnitude.
+fn loudest(per_ms: &PerMs) -> f64 {
+    (0..per_ms.len())
+        .map(|at| f64::from(per_ms.top[at]).abs().max(f64::from(per_ms.bottom[at]).abs()).min(32767.0))
+        .fold(0.0, f64::max)
 }
 
 /// A detail point's three 3-bit colours from its bands' peaks: scaled to the
@@ -667,6 +702,31 @@ mod tests {
         assert_eq!(waves.pwv7.len(), 302 * 3);
         assert_eq!(waves.pwv5.len(), 302 * 2);
         assert_eq!(waves.pwv3.len(), 302);
+        assert_eq!(waves.detail_levels.len(), 302);
+    }
+
+    /// A pad 20 dB under the track's loudest hit is a height of 0 in `PWV5`,
+    /// whose square law stops 15 dB down, but keeps its level.
+    #[test]
+    fn a_sustained_sound_under_the_loudest_hit_keeps_its_level() {
+        let frames: Vec<[i16; 2]> = (0..44_100 * 2)
+            .map(|i| {
+                let t = f64::from(i) / 44_100.0;
+                let pad = (2.0 * PI * 220.0 * t).sin() * 0.1 * 32_767.0;
+                let x = if i == 4_410 { 32_767.0 } else { pad } as i16;
+                [x, x]
+            })
+            .collect();
+        let waves = waves_of(&frames, 44_100);
+        let pad = 100..250;
+        let height = |point: usize| u16::from_be_bytes([waves.pwv5[point * 2], waves.pwv5[point * 2 + 1]]) >> 2 & 31;
+        for point in pad.clone() {
+            assert_eq!(height(point), 0, "point {point}");
+        }
+        for point in pad {
+            let level = f64::from(waves.detail_levels[point]) / f64::from(u16::MAX);
+            assert!((level - 0.1).abs() < 0.005, "point {point}: {level}");
+        }
     }
 
     /// Silence draws nothing.

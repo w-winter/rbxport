@@ -123,6 +123,8 @@ The height is `trunc(trunc(peak · 32767/loudest)² · 2.9327451233027466e-8)`,
 where `peak` is the point's largest raw sample magnitude and `loudest` the
 whole track's.
 
+`Waves::detail_levels` keeps the same `peak / loudest` for each point before it is squared, as a share of 65,535. The square law leaves every point more than 15 dB under the loudest peak at height 0. rekordbox 7.3.0 draws its blue and RGB details from the audio instead: between the hits of a track it draws a body that rises and falls where `PWV5` holds 0 [OBS: user captures, 2026-12-19]. The deck therefore reads these levels from the file when a track loads (`track_detail_levels`) and draws its heights from them, taking only the colours from `PWV5` and `PWV3`. The drawing curve and its measurements are in `levelHeight` in `src/canvas/waveform.ts`.
+
 ## `PWV3` — the blue detail
 
 `BeatAnalyzer`'s own pass, on the integer mix `(L + R) / 2` (truncating),

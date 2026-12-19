@@ -424,13 +424,30 @@ describe("the BLUE and RGB palettes", () => {
   });
 
   it("RGB detail reads PWV5's rrrgggbbhhhhh00 word", () => {
-    // r 7, g 0, b 3, height 16: 111 000 011 10000 00.
+    // r 7, g 0, b 3, height 16: 111 000 011 10000 00. Bass-led, so the muted
+    // red rekordbox draws it in.
     const word = (7 << 13) | (0 << 10) | (3 << 7) | (16 << 2);
     const { ctx, fills } = recorder();
     drawColumns(ctx, new Uint8Array([word >> 8, word & 0xff]), 1, 62, "rgb", true);
     expect(fills).toHaveLength(1);
-    expect(fills[0]!.style).toBe("rgb(255,0,109)");
+    expect(fills[0]!.style).toBe("rgb(171,50,59)");
     expect(fills[0]!.h).toBeCloseTo(((16 + 10) / (31 + 10)) * 62, 5);
+  });
+
+  it("draws a detail's heights from its levels when it has them, and only its colours from the tag", () => {
+    // A pad 20 dB under the loudest peak: PWV5 stores its height as 0, and
+    // rekordbox 7.3.0 draws it at 10-17 % of full height. Then silence.
+    const word = (1 << 13) | (5 << 10) | (7 << 7);
+    const tag = new Uint8Array([word >> 8, word & 0xff, word >> 8, word & 0xff]);
+    const { ctx: alone, fills: tagOnly } = recorder();
+    drawColumns(alone, tag, 2, 100, "rgb", true);
+    expect(tagOnly[0]!.h).toBe(1);
+    const { ctx, fills } = recorder();
+    drawColumns(ctx, tag, 2, 100, "rgb", true, false, undefined, Uint16Array.of(0xffff / 10, 0));
+    expect(fills[0]!.h).toBeGreaterThanOrEqual(10);
+    expect(fills[0]!.h).toBeLessThanOrEqual(17);
+    expect(fills[0]!.style).not.toBe(bandColour(BAND_LOW | BAND_HIGH));
+    expect(fills[1]).toEqual({ style: bandColour(BAND_LOW | BAND_HIGH), x: 1, y: 50, w: 1, h: 1 });
   });
 
   it.each([

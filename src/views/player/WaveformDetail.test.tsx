@@ -282,7 +282,7 @@ describe("wheel crossing from PCM back to PWV7", () => {
     pwv7.resolve(pwvBytes);
     await settle();
     expect(drawn.wave).toHaveBeenLastCalledWith(
-      expect.anything(), pwvBytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(),
+      expect.anything(), pwvBytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null,
     );
   });
 });
@@ -531,7 +531,7 @@ describe("overview without the palette's tag (#372)", () => {
     await settle();
     expect(asked).toEqual(["bands", "mono"]);
     expect(drawn.wave).toHaveBeenLastCalledWith(
-      expect.anything(), pwav, expect.any(Number), expect.any(Number), "blue", false, false, expect.anything(),
+      expect.anything(), pwav, expect.any(Number), expect.any(Number), "blue", false, false, expect.anything(), null,
     );
   });
 
@@ -542,7 +542,7 @@ describe("overview without the palette's tag (#372)", () => {
     await settle();
     expect(asked).toEqual(["bands"]);
     expect(drawn.wave).toHaveBeenLastCalledWith(
-      expect.anything(), pwv6, expect.any(Number), expect.any(Number), "3band", false, false, expect.anything(),
+      expect.anything(), pwv6, expect.any(Number), expect.any(Number), "3band", false, false, expect.anything(), null,
     );
   });
 
@@ -572,7 +572,7 @@ it("draws Classic detail with Three Band selected and automatic analysis off", a
   await settle();
   expect(asked).toEqual(["bandsDetail", "monoDetail"]);
   expect(drawn.wave).toHaveBeenLastCalledWith(
-    expect.anything(), pwv3, 400, 80, "blue", true, false, expect.anything(),
+    expect.anything(), pwv3, 400, 80, "blue", true, false, expect.anything(), null,
   );
   expect(fetchPcm).not.toHaveBeenCalled();
 });
@@ -587,12 +587,39 @@ describe("Three Band detail fallback reads by kind (#766)", () => {
   ));
   const quiet = { onAnalysisChanged: () => () => {}, onAnalysisProgress: () => () => {} };
 
+  it("draws an RGB detail's heights from the track's levels, and decodes nothing for a Three Band one", async () => {
+    const colour = new Uint8Array(300).fill(0x24);
+    const levels = Uint16Array.from({ length: 150 }, (_, point) => point * 100);
+    const decoded: string[] = [];
+    __setBackend({
+      ...createMockBackend({ trackCount: 1 }),
+      ...quiet,
+      trackWaveform: (_track, kind) =>
+        Promise.resolve(kind === "colourDetail" ? colour : kind === "bandsDetail" ? bands : new Uint8Array()),
+      trackDetailLevels: (track) => {
+        decoded.push(track);
+        return Promise.resolve(levels);
+      },
+    });
+    withColor("rgb", "levels-rgb");
+    await settle();
+    await settle();
+    // The whole track is in view, so every point's level is drawn with it.
+    expect(drawn.wave).toHaveBeenLastCalledWith(
+      expect.anything(), colour, expect.any(Number), expect.any(Number), "rgb", true, false, expect.anything(), levels,
+    );
+    withColor("3band", "levels-3band");
+    await settle();
+    await settle();
+    expect(decoded).toEqual(["levels-rgb"]);
+  });
+
   it("does not read Classic when the Three Band detail is present", async () => {
     const asked = serveTags({ bandsDetail: bands, monoDetail: classic });
     withColor("3band", "fallback-bands-present");
     await settle();
     expect(asked).toEqual(["bandsDetail"]);
-    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bands, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bands, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
   });
 
   it("reads each kind once and stays blank when both are absent", async () => {
@@ -624,7 +651,7 @@ describe("Three Band detail fallback reads by kind (#766)", () => {
     tags.bandsDetail = bands;
     withColor("3band", "fallback-reload", 3); await settle();
     expect(asked.slice(4)).toEqual(["bandsDetail"]);
-    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bands, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bands, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
   });
 
   it("spends the pending-miss retry once across the Three Band read and its Classic fallback", async () => {
@@ -718,7 +745,7 @@ describe("a waveform being drawn by an analysis", () => {
     fetches[0]?.resolve(quarter);
     await settle();
     expect(drawn.wave).toHaveBeenLastCalledWith(
-      expect.anything(), quarter, expect.any(Number), expect.any(Number), "3band", false, false, expect.anything(),
+      expect.anything(), quarter, expect.any(Number), expect.any(Number), "3band", false, false, expect.anything(), null,
     );
 
     // Another track's progress is not this deck's.
@@ -738,7 +765,7 @@ describe("a waveform being drawn by an analysis", () => {
     fetches[1]?.resolve(half);
     await settle();
     expect(drawn.wave).toHaveBeenLastCalledWith(
-      expect.anything(), half, expect.any(Number), expect.any(Number), "3band", false, false, expect.anything(),
+      expect.anything(), half, expect.any(Number), expect.any(Number), "3band", false, false, expect.anything(), null,
     );
   });
 });
@@ -762,7 +789,7 @@ it.each(["empty", "rejected", "valid"] as const)("waveform remount recovery: %s 
   show();
   await settle();
   expect(read).toHaveBeenCalledTimes(first === "valid" ? 1 : 2);
-  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
 });
 
 it("keeps an unavailable waveform blank without retrying on ordinary renders", async () => {
@@ -790,7 +817,7 @@ it("shares a pending waveform read across a remount", async () => {
   expect(read).toHaveBeenCalledTimes(1);
   pending.resolve(bytes);
   await settle();
-  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
 });
 
 it.each([false, true])("an invalidated old read cannot replace newer cached bytes (empty=%s)", async (empty) => {
@@ -818,7 +845,7 @@ it.each([false, true])("an invalidated old read cannot replace newer cached byte
   show();
   await settle();
   expect(read).toHaveBeenCalledTimes(2);
-  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
 });
 
 
@@ -836,7 +863,7 @@ it.each([false, true])("refreshes a previously loaded track after analysis chang
   } as unknown as Backend);
   const show = (id: string) => act(() => root.render(<WaveformDetail trackId={id} progress={0.5} span={1} width={400} height={80} detail />));
   show(a); await settle();
-  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), before, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), before, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
   if (hidden) act(() => root.render(null));
   else show(b);
   await settle();
@@ -844,7 +871,7 @@ it.each([false, true])("refreshes a previously loaded track after analysis chang
   act(() => { for (const listener of listeners) listener(a); }); await settle();
   show(a); await settle();
   expect(read.mock.calls.filter(([id]) => id === a)).toHaveLength(2);
-  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), after, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), after, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
 });
 
 
@@ -882,7 +909,7 @@ describe("explicit deck load waveform reads", () => {
     expect(previewReads()).toHaveLength(1);
     await show(2, "Updated metadata");
     expect(previewReads()).toHaveLength(2);
-    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, 400, 80, "3band", false, true, expect.anything());
+    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, 400, 80, "3band", false, true, expect.anything(), null);
   });
 
   it.each(["empty", "rejected", "positive"] as const)("retries %s only when explicitly loaded again", async first => {
@@ -903,7 +930,7 @@ describe("explicit deck load waveform reads", () => {
     expect(read).toHaveBeenCalledTimes(1);
     show(2); await settle();
     expect(read).toHaveBeenCalledTimes(first === "positive" ? 1 : 2);
-    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
   });
 
   it.each([false, true])("shares a pending load then retries its miss once for the newer intent (empty=%s)", async empty => {
@@ -922,7 +949,7 @@ describe("explicit deck load waveform reads", () => {
     expect(drawn.wave).toHaveBeenCalledTimes(1);
     show(3); await settle();
     expect(read).toHaveBeenCalledTimes(empty ? 2 : 1);
-    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
   });
 
   it.each([false, true])("ignores a retired track reply after a new load commits (empty=%s)", async empty => {
@@ -941,7 +968,7 @@ describe("explicit deck load waveform reads", () => {
     expect(drawn.wave).not.toHaveBeenCalled();
     show(`explicit-retired-B-${empty}`, 4); await settle();
     expect(read).toHaveBeenCalledTimes(2);
-    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+    expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
   });
 });
 
@@ -1010,7 +1037,7 @@ it("retires a pending retry when a newer analysis edition starts", async () => {
   old.resolve(new Uint8Array()); await settle();
   expect(read).toHaveBeenCalledTimes(2);
   fresh.resolve(bytes); await settle();
-  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything());
+  expect(drawn.wave).toHaveBeenLastCalledWith(expect.anything(), bytes, expect.any(Number), expect.any(Number), "3band", true, false, expect.anything(), null);
 });
 
 

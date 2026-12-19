@@ -14,7 +14,7 @@ import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefOb
 
 import { drawPcmWave, drawWave, strideOf, waveformKindOf, type HalfWaveform, type WavePalette } from "@/canvas";
 import { getBackend } from "@/ipc/client";
-import { forgetDetailWaveform, loadDetailWaveform, subscribeDetailWaveform } from "@/lib/detailWaveformCache";
+import { forgetDetailWaveform, loadDetailLevels, loadDetailWaveform, subscribeDetailWaveform } from "@/lib/detailWaveformCache";
 import { exactBackingSize } from "@/lib/canvasSize";
 import { detailWaveAttackColumn } from "@/canvas/waveform";
 import { DETAIL_WAVE_COLUMNS_PER_SECOND, detailWaveOriginMs, detailWaveWindow, pcmOpeningAttackMs, waveSlice } from "@/lib/player";
@@ -104,6 +104,8 @@ export const WaveformDetail = memo(function WaveformDetail({
   const sourceOpening = deckOpening ?? localOpening;
   const [pcmData, setPcmData] = useState<PcmBuffer | null>(null);
   const [pcmRetry, setPcmRetry] = useState(0);
+  // The blue and RGB details' heights, read from the audio.
+  const [levels, setLevels] = useState<{ trackId: string; values: Uint16Array } | null>(null);
   const pendingPcm = useRef<Omit<PcmBuffer, "bytes"> | null>(null);
   const pcmMode = requestedPcmWindow !== undefined;
   // Bumped when the track is re-analysed, so the bytes are fetched again.
@@ -181,6 +183,19 @@ export const WaveformDetail = memo(function WaveformDetail({
     });
     return () => { live = false; };
   }, [request, sourceOpening]);
+
+  // Asked for by the bytes on screen, so a 3Band detail drawn from the blue
+  // tag it falls back to gets them too, and one drawn from `PWV7` does not
+  // decode the file for nothing.
+  const drawsColumns = detail && !pcmMode && data?.trackId === trackId && data.palette !== "3band";
+  useEffect(() => {
+    if (!drawsColumns) return;
+    let live = true;
+    void loadDetailLevels(trackId).then((values) => {
+      if (live && values.length > 0) setLevels({ trackId, values });
+    });
+    return () => { live = false; };
+  }, [trackId, drawsColumns]);
 
   // PCM is decoded from the loaded audio file. Analysis updates its tags,
   // but do not retire a source-audio buffer or its in-flight replacement.
@@ -294,14 +309,17 @@ export const WaveformDetail = memo(function WaveformDetail({
     const scale = h / Math.max(height, 1);
     ctx.clearRect(0, 0, w, h);
     if (last <= first || span_ < 1) return;
+    const shownLevels = detail && levels?.trackId === trackId && data.palette !== "3band"
+      ? levels.values.subarray(first / stride, last / stride)
+      : null;
     ctx.save();
     ctx.translate(x0, 0);
     drawWave(ctx, data.bytes.subarray(first, last), span_, h, data.palette, detail, half, {
       top: inset.top * scale,
       bottom: inset.bottom * scale,
-    });
+    }, shownLevels);
     ctx.restore();
-  }, [data, pcmData, trackId, loadIntent, revision, progress, span, durationMs, width, height, half, detail, palette, inset.top, inset.bottom, pcmWindow]);
+  }, [data, pcmData, levels, trackId, loadIntent, revision, progress, span, durationMs, width, height, half, detail, palette, inset.top, inset.bottom, pcmWindow]);
 
   return <canvas ref={ref} style={{ width: "100%", height: "100%", display: "block" }} />;
 });

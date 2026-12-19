@@ -95,6 +95,8 @@ const LOW_MID = rgbTuple(theme.color.waveLowMid.value);
 const LOW_HIGH = rgbTuple(theme.color.waveLowHigh.value);
 const MID_HIGH = rgbTuple(theme.color.waveMidHigh.value);
 const ALL = rgbTuple(theme.color.waveAll.value);
+const BLUE_DETAIL_DARK = rgbTuple(theme.color.waveBlueDetailDark.value);
+const BLUE_DETAIL_LIGHT = rgbTuple(theme.color.waveBlueDetailLight.value);
 
 /** The bit each band sets in a combination. */
 export const BAND_LOW = 1;
@@ -347,33 +349,59 @@ function monoColumn(data: Uint8Array, at: number): Column {
   };
 }
 
-/**
- * The stored steps rekordbox adds under every audible `PWV3` or `PWV5`
- * detail column — see `detailHeight`.
- */
+/** The steps `detailHeight` sets every audible stored height on. */
 const DETAIL_FLOOR = 10;
 
 /**
  * How tall a `PWV3` or `PWV5` detail column is drawn, 0 to 1, from its five
- * bits of height.
+ * bits of height, while the track's levels (`levelHeight`) are not to hand:
+ * as they are read, or for a track whose audio cannot be.
  *
  * Those bits are the block's peak against the track's loudest, squared
  * (crates/rbl-analysis/docs/algorithms/rekordbox-waveforms.md), so drawn
  * from zero most of a track is a sliver under its transients: half the
- * columns of a mastered techno track are under 6 % of full scale. rekordbox
- * 7.3.0 draws each one on a floor instead, the stored value linear on top
- * [OBS: 1,749 columns of its RGB and BLUE details of "No Exit" (Acronym),
- * matched to that track's `PWV5`; drawn height ≈ (h + 9 to 12) / 41 of the
- * height its 3Band draws `PWV7`'s full scale at, r = 0.78]. A stored 0 stays
- * the silent baseline: that capture had none to measure.
+ * columns of a mastered techno track are under 6 % of full scale. In a loud
+ * passage rekordbox 7.3.0 draws a column stored at h at about (h + 9 to 12)
+ * / 41 of full scale [OBS: 1,749 columns of "No Exit" (Acronym), r = 0.78].
+ * A stored 0 stays the silent baseline: below 15 dB under the loudest peak
+ * these bits hold nothing to draw.
  */
 function detailHeight(stored: number): number {
   return stored === 0 ? 0 : (stored + DETAIL_FLOOR) / (HEIGHT_MASK + DETAIL_FLOOR);
 }
 
-/** Reads a `PWV3` column: `PWAV`'s layout, drawn on `detailHeight`. */
+/** The share of full scale the loudest peak reaches, and the power a level is raised to: see `levelHeight`. */
+const LEVEL_SCALE = 0.75;
+const LEVEL_EXPONENT = 0.75;
+
+/**
+ * How tall a blue or RGB detail column is drawn, 0 to 1, from its level
+ * (`Backend.trackDetailLevels`, 0 to 65,535).
+ *
+ * rekordbox draws these details from the audio rather than the tags' five
+ * bits: between the hits of "Breakers" (Luke Hess) its RGB detail has a body
+ * that rises and falls where `PWV5` holds 0 [OBS 7.3.0, user captures
+ * 2026-12-19]. Against the levels this app reads for the same points, its
+ * drawn height went as level^0.66 to level^0.77 over about 1,700 columns of
+ * each of three captures (that track's RGB, and "No Exit" (Acronym)'s RGB and
+ * BLUE), the loudest peak reaching about three quarters of the height its
+ * 3Band draws `PWV7`'s full scale at, which is full scale here.
+ */
+function levelHeight(level: number): number {
+  return Math.min(1, LEVEL_SCALE * (level / 0xffff) ** LEVEL_EXPONENT);
+}
+
+/**
+ * Reads a `PWV3` column: `PWAV`'s layout, its height on `detailHeight`, and
+ * its whiteness as rekordbox's BLUE detail draws it: a steady sky blue only
+ * slightly greener for more whiteness, not `monoColumn`'s blue to near-white.
+ */
 function monoDetailColumn(data: Uint8Array, at: number): Column {
-  return { ...monoColumn(data, at), height: detailHeight((data[at] ?? 0) & HEIGHT_MASK) };
+  const byte = data[at] ?? 0;
+  return {
+    height: detailHeight(byte & HEIGHT_MASK),
+    colour: ramp([BLUE_DETAIL_DARK, BLUE_DETAIL_LIGHT], (byte >> WHITENESS_SHIFT) / 7),
+  };
 }
 
 /**
@@ -395,15 +423,36 @@ function colourColumn(data: Uint8Array, at: number): Column {
 /**
  * Reads a `PWV5` column: sixteen bits big-endian, `rrrgggbbbhhhhh00` — three
  * bits each of red, green and blue, then five of height [DOC], drawn on
- * `detailHeight`; the channels track the low, mid and high bands as
- * `PWV4`'s do [OBS 7.2.11, issue #158].
+ * `detailHeight` and `detailRgb`; the channels track the low, mid and high
+ * bands as `PWV4`'s do [OBS 7.2.11, issue #158].
  */
 function colourDetailColumn(data: Uint8Array, at: number): Column {
   const word = ((data[at] ?? 0) << 8) | (data[at + 1] ?? 0);
   return {
     height: detailHeight((word >> 2) & HEIGHT_MASK),
-    colour: rgbOf((word >> 13) & 7, (word >> 10) & 7, (word >> 7) & 7),
+    colour: detailRgb((word >> 13) & 7, (word >> 10) & 7, (word >> 7) & 7),
   };
+}
+
+/**
+ * rekordbox's RGB detail colour from a `PWV5` point's channels, 0 to 7 each:
+ * per output channel, a constant and a weight per input step. Muted, where
+ * `rgbOf` puts the strongest channel at full [OBS: least squares over 2,293
+ * columns of rekordbox 7.3.0's RGB details of "Breakers" (Luke Hess) and
+ * "No Exit" (Acronym), each column's body colour against its saved
+ * channels; mean error 10 to 18 of 255].
+ */
+const DETAIL_RGB = [
+  // [constant, per red step, per green step, per blue step]
+  [76.3, 14.5, 2.0, -2.3],
+  [84.3, -5.9, 13.6, 2.5],
+  [59.4, -3.5, 2.2, 8.1],
+] as const;
+
+function detailRgb(r: number, g: number, b: number): string {
+  const [red, green, blue] = DETAIL_RGB.map(([constant, perRed, perGreen, perBlue]) =>
+    Math.round(Math.min(255, Math.max(0, constant + perRed * r + perGreen * g + perBlue * b))));
+  return `rgb(${red},${green},${blue})`;
 }
 
 /**
@@ -434,6 +483,12 @@ export function drawColumns(
   detail: boolean,
   half: HalfWaveform = false,
   inset: { top: number; bottom: number } = { top: 0, bottom: 0 },
+  /**
+   * A detail's levels (`Backend.trackDetailLevels`), one per column of
+   * `data`: the heights then come from these, on `levelHeight`, and only the
+   * colours from `data`. A column past their end is silent.
+   */
+  levels: Uint16Array | null = null,
 ): void {
   ctx.clearRect(0, 0, width, height);
   const stride = strideOf(palette, detail);
@@ -456,7 +511,8 @@ export function drawColumns(
     const last = Math.max(first + 1, Math.floor((x + 1) * step));
     for (let i = first; i < last && i < columns; i++) {
       const column = read(data, i * stride);
-      if (!peak || column.height > peak.height) peak = column;
+      const tall = levels ? levelHeight(levels[i] ?? 0) : column.height;
+      if (!peak || tall > peak.height) peak = { height: tall, colour: column.colour };
     }
     if (!peak || peak.height <= 0) {
       // See the equivalent three-band path above: silence is a visible,
@@ -489,11 +545,13 @@ export function drawWave(
   detail: boolean,
   half: HalfWaveform = false,
   inset: { top: number; bottom: number } = { top: 0, bottom: 0 },
+  /** The blue or RGB detail's levels, as `drawColumns` takes them; the 3Band tags carry their own. */
+  levels: Uint16Array | null = null,
 ): void {
   if (palette === "3band") {
     drawBands(ctx, data, width, height, detail ? "detail" : "overview", half, inset);
   } else {
-    drawColumns(ctx, data, width, height, palette, detail, half, inset);
+    drawColumns(ctx, data, width, height, palette, detail, half, inset, levels);
   }
 }
 

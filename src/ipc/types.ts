@@ -309,6 +309,15 @@ export interface Backend {
     window?: { from: number; len: number },
   ): Promise<Uint8Array>;
   /**
+   * Each `PWV5` point's peak against the whole track's loudest, 0 to 65,535,
+   * read from the track's audio: the level `PWV5` and `PWV3` square into five
+   * bits, which leaves anything 15 dB under the loudest peak at 0. Point for
+   * point with the `colourDetail` and `monoDetail` tags, so the deck's blue
+   * and RGB details draw their heights from it. Empty when the audio cannot
+   * be read. Decodes the whole file: about 1.5 s for a nine-minute MP3.
+   */
+  trackDetailLevels(trackId: string): Promise<Uint16Array>;
+  /**
    * A decoded stereo PCM peak envelope for a short window around the
    * playhead. Each point is left min/max then right min/max as i16 values.
    */

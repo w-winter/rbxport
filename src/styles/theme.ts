@@ -9,7 +9,8 @@ const theme = {
   color: {
     waveLow: { value: "#0055E1" }, waveMid: { value: "#FFA600" }, waveHigh: { value: "#FFFFFF" },
     waveLowMid: { value: "#B4690A" }, waveLowHigh: { value: "#D2DCFA" }, waveMidHigh: { value: "#FFF0D7" },
-    waveAll: { value: "#F5EBD7" }, pcmBlue: { value: "#5BA0FF" }, pcm3Band: { value: "#FFA600" },
+    waveAll: { value: "#F5EBD7" }, waveBlueDetailDark: { value: "#488AC0" }, waveBlueDetailLight: { value: "#53A9BF" },
+    pcmBlue: { value: "#5BA0FF" }, pcm3Band: { value: "#FFA600" },
     pcmRgb: { value: "#F266DC" }, vocal: { value: "#3FA9F5" }, cueHot: { value: "#3CEB50" },
     cueHotText: { value: "#000000" }, cueHead: { value: "#EA3323" }, cueTeal: { value: "#10B176" },
     cueOrange: { value: "#FF8C00" }, cueBlue: { value: "#305AFF" }, cueYellow: { value: "#E1AA00" },

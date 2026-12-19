@@ -2390,7 +2390,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     return path;
   };
 
-  return {
+  const backend: Backend = {
     rekordboxBrowseSettings: () => Promise.resolve(null),
     librarySummary: () =>
       ready
@@ -2615,6 +2615,12 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         if (row) out.push(row.id);
       }
       return wait(out);
+    },
+    // Point for point with the mock's detail tags: each blue height's square
+    // root, as a real `PWV5` height is its level squared.
+    trackDetailLevels: async (trackId) => {
+      const blue = await backend.trackWaveform(trackId, "monoDetail");
+      return Uint16Array.from(blue, (byte) => Math.round(Math.sqrt((byte & 0x1f) / 31) * 0xffff));
     },
     trackPcmWaveform: (_trackId: string, _fromMs: number, _toMs: number, columns: number) => {
       // A deterministic stereo peak envelope for the browser build. The real
@@ -4259,6 +4265,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       return wait(head.myTags.filter((tag) => rest.every((d) => d.myTags.includes(tag))));
     },
   };
+  return backend;
 }
 
 /** A bare `?name` flag in the URL. */

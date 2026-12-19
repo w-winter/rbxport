@@ -23,6 +23,7 @@ pub mod commands;
 mod usb_import;
 pub mod cues;
 pub mod details;
+mod detail_levels;
 pub mod grid;
 mod key_tag;
 mod tag_write;
@@ -611,6 +612,7 @@ pub fn run() {
             commands::view_ids_in_range,
             commands::track_waveform,
             commands::track_pcm_waveform,
+            detail_levels::track_detail_levels,
             analysis::analyse_track,
             analysis::analysis_stages,
             analysis::edit_phrase,

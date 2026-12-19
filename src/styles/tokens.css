@@ -25,6 +25,8 @@
   --c-wave-low-high: #D2DCFA; /* rekordbox's 3Band waveform where the low and high bands overlap without the mid (mixxxdj/mixxx#12326) */
   --c-wave-mid-high: #FFF0D7; /* rekordbox's 3Band waveform where the mid and high bands overlap without the low (mixxxdj/mixxx#12326) */
   --c-wave-all: #F5EBD7; /* rekordbox's 3Band waveform where all three bands overlap, the cream core (mixxxdj/mixxx#12326); our capture measured #F5EAD6 */
+  --c-wave-blue-detail-dark: #488AC0; /* rekordbox 7.3.0's BLUE detail where PWV3 whiteness is 0: median body colour over its columns of "No Exit" (Acronym), user capture 2026-12-19 */
+  --c-wave-blue-detail-light: #53A9BF; /* the same capture where PWV3 whiteness is 7; whiteness 1 to 6 fall between, nearly in a line */
   --c-scrub: #6B6B6B; /* docs/screenshots at 2x: the unplayed position bar, y 310..315 outline only */
   --c-scrub-played: #C8C8C8; /* docs/screenshots at 2x: the position bar left of the playhead is solid */
   --c-cue-hot: #3CEB50; /* rekordbox 7 static getPadColor(21) desktop palette */

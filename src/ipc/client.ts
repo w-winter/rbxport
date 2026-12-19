@@ -300,6 +300,12 @@ async function realBackend(): Promise<Backend> {
       if (bytes instanceof ArrayBuffer) return new Uint8Array(bytes);
       return bytes instanceof Uint8Array ? bytes : Uint8Array.from(bytes);
     },
+    trackDetailLevels: async (trackId) => {
+      // Little-endian u16s, which is every platform this runs on.
+      const bytes = await invoke<ArrayBuffer | number[] | Uint8Array>("track_detail_levels", { trackId });
+      const buffer = bytes instanceof ArrayBuffer ? bytes : Uint8Array.from(bytes).buffer;
+      return new Uint16Array(buffer, 0, Math.floor(buffer.byteLength / 2));
+    },
     trackPcmWaveform: async (trackId, fromMs, toMs, columns) => {
       const bytes = await invoke<ArrayBuffer | number[] | Uint8Array>("track_pcm_waveform", {
         trackId, fromMs, toMs, columns,
