@@ -271,6 +271,13 @@ pub(crate) struct XmlExportSnapshot {
     file: Option<rbl_core::durable::FileIdentity>,
 }
 
+/// What the XML export reads from the database beside the index's rows.
+#[derive(Default)]
+pub(crate) struct XmlExportCommitted {
+    pub(crate) keys: HashMap<u64, String>,
+    pub(crate) cue_names: HashMap<u32, String>,
+}
+
 #[derive(Default)]
 struct Inner {
     library: Option<Arc<Library>>,
@@ -472,13 +479,14 @@ impl AppState {
         })
     }
 
-    /// Use the current committed keys of the exact master whose rows we captured.
-    pub(crate) fn xml_export_keys(
+    /// The current committed keys and cue names of the exact master whose rows
+    /// we captured: what the XML export takes from the database beside them.
+    pub(crate) fn xml_export_committed(
         &self,
         snapshot: &XmlExportSnapshot,
-    ) -> Result<HashMap<u64, String>, rbl_db::DbError> {
+    ) -> Result<XmlExportCommitted, rbl_db::DbError> {
         // An index loaded without an identity can still be exported on its own.
-        let Some(file) = snapshot.file else { return Ok(HashMap::new()) };
+        let Some(file) = snapshot.file else { return Ok(XmlExportCommitted::default()) };
         let _gate = self.edit_gate.lock();
         let changed = || {
             rbl_db::DbError::Conflict(
@@ -502,10 +510,11 @@ impl AppState {
                 return Err(changed());
             }
             let keys = rbl_index::xml_export::read_committed_keys(db)?;
+            let cue_names = rbl_index::xml_export::read_cue_names(db)?;
             if !same_file() {
                 return Err(changed());
             }
-            Ok(keys)
+            Ok(XmlExportCommitted { keys, cue_names })
         })
     }
 

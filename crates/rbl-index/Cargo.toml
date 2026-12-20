@@ -12,6 +12,8 @@ workspace = true
 [dependencies]
 rbl-core = { path = "../rbl-core" }
 rbl-db = { path = "../rbl-db" }
+# The hot cue palette, for the RGB an XML POSITION_MARK carries.
+rbl-anlz = { path = "../rbl-anlz" }
 serde = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }

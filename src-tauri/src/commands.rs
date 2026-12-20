@@ -618,10 +618,17 @@ fn analysis_dat(state: &AppState, track: &str) -> AppResult<Option<std::path::Pa
     }
     let library = state.library()?;
     let Some(row) = library.row_of(track) else { return Ok(None) };
-    let relative = state.analysis_path_of(&library, row as usize, track);
+    Ok(analysis_dat_at(state, &library, row as usize, track, &state.share_root()))
+}
+
+/// A library track's `.DAT` under `share`, or `None` when it has none.
+fn analysis_dat_at(
+    state: &AppState, library: &rbl_index::Library, row: usize, track: &str, share: &std::path::Path,
+) -> Option<std::path::PathBuf> {
+    let relative = state.analysis_path_of(library, row, track);
     // Either slash: `read_beat_grid` took a leading backslash too, and on
     // Windows a path that keeps one would replace the share root.
-    Ok((!relative.is_empty()).then(|| state.share_root().join(relative.trim_start_matches(['/', '\\']))))
+    (!relative.is_empty()).then(|| share.join(relative.trim_start_matches(['/', '\\'])))
 }
 
 /// A short, true stereo PCM waveform window. The response is decimated to
@@ -5354,9 +5361,21 @@ pub async fn export_xml(state: State<'_, Arc<AppState>>, path: String) -> AppRes
     let snapshot = state.xml_export_snapshot()?;
     let state = Arc::clone(&state);
     blocking("export_xml", move || {
-        let keys = state.xml_export_keys(&snapshot).map_err(write_error)?;
+        let committed = state.xml_export_committed(&snapshot).map_err(write_error)?;
         let library = snapshot.library;
-        let text = rbl_index::xml_export::export_xml_with_keys(&library, &keys);
+        let share = state.share_root();
+        // Each track's grid as it is written, from its analysis file.
+        let tempos = |row: rbl_index::Row| {
+            let track = library.ids.get(row as usize).map(u64::to_string).unwrap_or_default();
+            analysis_dat_at(&state, &library, row as usize, &track, &share)
+                .map(|dat| rbl_index::xml_export::tempos_of(read_beat_grid(&dat)))
+                .unwrap_or_default()
+        };
+        let text = rbl_index::xml_export::export_xml_with(&library, &rbl_index::xml_export::XmlExtras {
+            keys: &committed.keys,
+            cue_names: &committed.cue_names,
+            tempos: &tempos,
+        });
         std::fs::write(&path, text).map_err(|e| {
             AppError::new(ErrorKind::Internal, "The XML could not be written.").with_detail(e.to_string())
         })?;
