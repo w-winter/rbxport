@@ -222,7 +222,7 @@ describe("a drag on a playing deck", () => {
   });
   it("leaves the playhead where the hand left it, tick after tick", () => {
     deliver(tickAt(1, 1));
-    act(() => deck.scrubBegin());
+    act(() => deck.scrubBegin("audible"));
     act(() => deck.scrubTo(10));
     expect(deck.positionRef.current).toBe(10);
 
@@ -243,7 +243,7 @@ describe("a drag on a playing deck", () => {
     const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
     try {
       deliver(tickAt(1, 1));
-      act(() => deck.scrubBegin());
+      act(() => deck.scrubBegin("audible"));
       act(() => deck.scrubTo(30));
       for (let frame = 0; frame < 60; frame++) {
         clock += 16.7;
@@ -257,7 +257,7 @@ describe("a drag on a playing deck", () => {
 
   it("follows the pointer while it does move", async () => {
     deliver(tickAt(1, 1));
-    act(() => deck.scrubBegin());
+    act(() => deck.scrubBegin("audible"));
     for (const at of [2, 4, 6]) {
       act(() => deck.scrubTo(at));
       runFrames(2);
@@ -272,7 +272,7 @@ describe("a drag on a playing deck", () => {
 describe("letting go", () => {
   it("holds where the drag ended until the seek it asked for lands", async () => {
     deliver(tickAt(1, 1));
-    act(() => deck.scrubBegin());
+    act(() => deck.scrubBegin("audible"));
     act(() => deck.scrubTo(20));
     act(() => deck.scrubEnd());
     await settle();
@@ -297,7 +297,7 @@ describe("letting go", () => {
     const now = vi.spyOn(performance, "now").mockImplementation(() => clock);
     try {
       deliver(tickAt(1, 1));
-      act(() => deck.scrubBegin());
+      act(() => deck.scrubBegin("audible"));
       act(() => deck.scrubTo(20));
       act(() => deck.scrubEnd());
       await settle();
@@ -317,7 +317,7 @@ describe("letting go", () => {
 
 it("holds a negative scrub position, clamps at minus five seconds, and sends the landing", async () => {
   deliver(tickAt(1, 2, false));
-  act(() => { deck.scrubBegin(); deck.scrubTo(-2.5); });
+  act(() => { deck.scrubBegin("audible"); deck.scrubTo(-2.5); });
   expect(deck.positionRef.current).toBe(-2.5);
   deliver(tickAt(0, 3, false));
   expect(deck.positionRef.current).toBe(-2.5);
@@ -333,7 +333,7 @@ it("holds a negative scrub position, clamps at minus five seconds, and sends the
 
 it("lands a drag where the snap puts it, and sends that landing", async () => {
   deliver(tickAt(10, 2, true));
-  act(() => { deck.scrubBegin(); deck.scrubTo(20); });
+  act(() => { deck.scrubBegin("audible"); deck.scrubTo(20); });
   let given: number | null = null;
   act(() => deck.scrubEnd((at) => { given = at; return at + 0.25; }));
   await settle();

@@ -290,6 +290,13 @@ export interface AppErrorDto {
 export type WaveformKind = "bands" | "bandsDetail" | "mono" | "monoDetail" | "colour" | "colourDetail";
 
 
+/**
+ * Whether a drag on a waveform is heard: the detail waveform's drag sounds
+ * like a record under the hand, the overview's is a silent needle search, as
+ * rekordbox's full waveform is.
+ */
+export type ScrubSound = "audible" | "silent";
+
 export interface Backend {
   /** The installed rekordbox browseSetting.xml, when present. Read-only. */
   rekordboxBrowseSettings(): Promise<string | null>;
@@ -821,8 +828,9 @@ export interface Backend {
    * window at the drag's own rate — forwards, backwards, and silent when the
    * pointer stops — rather than seeking. A seek per pointer move gives the
    * right place at the wrong speed: a burst of normal-speed audio each time.
+   * `sound` says whether the drag is heard at all.
    */
-  deckScrubBegin(deck: DeckId): Promise<void>;
+  deckScrubBegin(deck: DeckId, sound: ScrubSound): Promise<void>;
   deckScrubTo(deck: DeckId, positionMs: number): Promise<void>;
   deckScrubEnd(deck: DeckId): Promise<void>;
   /** The master output level, 0 to +2 dB. It arrives back on the next tick. */

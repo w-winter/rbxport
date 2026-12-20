@@ -307,6 +307,16 @@ impl PcmWindow {
     }
 }
 
+/// Whether a drag is heard. The detail waveform's drag sounds like a record
+/// under the hand; the overview's is a silent needle search, as rekordbox's
+/// full waveform is. Either way the drag runs the same: the head follows the
+/// pointer and the deck lands where it is let go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScrubSound {
+    Audible,
+    Silent,
+}
+
 /// The read head: where it is, where the pointer wants it, and how fast it is
 /// travelling to get there.
 pub struct Scrubber {

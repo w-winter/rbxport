@@ -20,7 +20,7 @@ const REPORT: Duration = Duration::from_micros(16_667);
 
 fn drag(label: &str, engine: &rbl_deck::Engine, sample_rate: u32, from_ms: f64) -> f64 {
     let head_ms = || engine.snapshot().a.position_frames as f64 * 1000.0 / f64::from(sample_rate);
-    engine.scrub_begin(rbl_deck::Deck::A);
+    engine.scrub_begin(rbl_deck::Deck::A, rbl_deck::ScrubSound::Audible);
     let mut lags: Vec<(f64, f64)> = Vec::new();
     let started = Instant::now();
     let mut next_report = started;

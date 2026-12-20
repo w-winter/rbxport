@@ -68,6 +68,7 @@ pub use limiter::{
 };
 pub use metronome::{ClickSound, ClickVolume, GridBeat, Metronome, MetronomeSettings};
 pub use mixer::{Band, Channel, Curve, Fade, MixerSettings};
+pub use scrub::ScrubSound;
 #[cfg(feature = "rubberband")]
 pub use rubberband::RubberBand;
 pub use stretch::{Stretcher, Varispeed, Wsola, MAX_RATIO, MIN_RATIO};
@@ -847,14 +848,15 @@ impl Engine {
         self.decks.iter().any(|deck| deck.clock().sounding())
     }
 
-    /// Starts a drag on a deck. Audio follows the pointer until `scrub_end`.
-    pub fn scrub_begin(&self, deck: Deck) {
+    /// Starts a drag on a deck. The head follows the pointer until
+    /// `scrub_end`, heard or not as `sound` says.
+    pub fn scrub_begin(&self, deck: Deck, sound: ScrubSound) {
         let Some(handle) = self.deck(deck) else { return };
         if !handle.clock().loaded() {
             return;
         }
         handle.clock().set_scrubbing(true);
-        handle.send(deck::Command::ScrubBegin);
+        handle.send(deck::Command::ScrubBegin(sound));
         self.settle_device();
     }
 

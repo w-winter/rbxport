@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use rbl_deck::{Deck, DeckEvent, DeckSnapshot, Engine, NullSink, Sink, FADE_FRAMES};
+use rbl_deck::{Deck, DeckEvent, DeckSnapshot, Engine, NullSink, ScrubSound, Sink, FADE_FRAMES};
 
 const RATE: u32 = 44_100;
 
@@ -1375,10 +1375,10 @@ fn a_release_onto_the_cue_lands_on_it_or_after_it_but_never_before() {
 
 /// Drags the head from `from` to `to` over `steps` pointer moves a frame's
 /// worth apart, pulling the sink as a device would, and returns what came out.
-fn drag(h: &Harness, deck: Deck, from: u64, to: u64, steps: u64) -> Vec<f32> {
+fn drag(h: &Harness, deck: Deck, from: u64, to: u64, steps: u64, sound: ScrubSound) -> Vec<f32> {
     let ms = |frames: u64| frames as f64 * 1000.0 / f64::from(RATE);
     let generation = h.state(deck).generation;
-    h.engine.scrub_begin(deck);
+    h.engine.scrub_begin(deck, sound);
     let mut out = Vec::new();
     for step in 0..=steps {
         let at = from + (to - from) * step / steps;
@@ -1413,7 +1413,7 @@ fn a_drag_sounds_on_a_deck_that_has_only_been_loaded_never_played() {
     assert!(!h.sink.running());
 
     // Straight from the load: no play, no pause, a hand on the overview.
-    let audio = drag(&h, Deck::A, u64::from(RATE), u64::from(RATE) * 2, 40);
+    let audio = drag(&h, Deck::A, u64::from(RATE), u64::from(RATE) * 2, 40, ScrubSound::Audible);
     assert!(h.sink.running() || !audio.is_empty(), "the drag never started the device");
     let peak = audio.iter().fold(0.0_f32, |a, s| a.max(s.abs()));
     assert!(peak > 0.1, "a drag on a loaded deck made no sound: peak {peak}");
@@ -1426,6 +1426,36 @@ fn a_drag_sounds_on_a_deck_that_has_only_been_loaded_never_played() {
     // Letting go leaves the transport as it was found: stopped, and the
     // device released.
     assert!(!h.engine.snapshot().a.playing);
+}
+
+/// Samples at the start of a drag's output that can still be playback queued
+/// before the drag began: four pulls of the callback.
+const DRAG_LEAD_SAMPLES: usize = 512 * 2 * 4;
+
+#[test]
+fn a_silent_drag_on_a_playing_deck_is_not_heard_and_the_deck_plays_on_from_where_it_landed() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("tone.wav");
+    tone(&path, RATE as usize * 4);
+
+    let h = harness();
+    h.engine.load(Deck::A, &path);
+    h.wait_for_load(1);
+    h.engine.play(Deck::A);
+    let playing = h.play_until(Deck::A, u64::from(RATE) / 2);
+    assert!(playing.iter().any(|s| s.abs() > 0.1), "the deck never sounded before the drag");
+
+    // The overview's needle search: the head goes where the hand takes it,
+    // and nothing is heard on the way.
+    let to = u64::from(RATE) * 2;
+    let audio = drag(&h, Deck::A, h.position(Deck::A), to, 40, ScrubSound::Silent);
+    let heard = audio.get(DRAG_LEAD_SAMPLES..).unwrap_or(&[]).iter().fold(0.0_f32, |a, s| a.max(s.abs()));
+    assert!(heard < 1e-6, "a silent drag was heard: peak {heard}");
+
+    // Let go, it plays on from where it landed, still playing.
+    assert!(h.engine.snapshot().a.playing);
+    let after = h.play_until(Deck::A, to + u64::from(RATE) / 2);
+    assert!(after.iter().any(|s| s.abs() > 0.1), "the deck did not play on after a silent drag");
 }
 
 /// The tone at full scale, so two of them sum to twice what the device takes.
@@ -1795,7 +1825,7 @@ fn negative_scrub_lands_before_zero_and_positive_seek_clears_it() {
     let h = harness();
     h.engine.load(Deck::A, &path);
     h.wait_for_load(1);
-    h.engine.scrub_begin(Deck::A);
+    h.engine.scrub_begin(Deck::A, ScrubSound::Audible);
     h.engine.scrub_to_ms(Deck::A, -8000.0);
     h.engine.scrub_end(Deck::A);
     let deadline = Instant::now() + Duration::from_secs(5);

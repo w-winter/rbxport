@@ -316,7 +316,7 @@ it("keeps an overview click made while the track opens, and starts from there", 
   // after loading; a click before the load was ready used to be dropped, so
   // the deck played from the top and never reached the end.
   act(() => {
-    deck.scrubBegin();
+    deck.scrubBegin("audible");
     deck.scrubTo(290);
     deck.scrubEnd();
     deck.toggle();

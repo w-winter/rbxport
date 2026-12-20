@@ -3810,18 +3810,19 @@ pub async fn app_diagnostics(player: State<'_, std::sync::Arc<crate::player::Pla
 
 /// Starts a drag on a deck.
 ///
-/// Audio follows the pointer from here until `deck_scrub_end`: the deck reads
-/// a decoded window at whatever rate the drag asks for, forwards or backwards,
-/// which is what a hand on a record does and what a seek per pointer move
-/// cannot do.
+/// The head follows the pointer from here until `deck_scrub_end`: the deck
+/// reads a decoded window at whatever rate the drag asks for, forwards or
+/// backwards, which is what a hand on a record does and what a seek per
+/// pointer move cannot do. `sound` says whether the drag is heard.
 #[tauri::command]
 pub async fn deck_scrub_begin<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     player: State<'_, Arc<crate::player::Player>>,
     deck: String,
+    sound: crate::dto::ScrubSoundDto,
 ) -> AppResult<()> {
     let engine = player.engine(&app)?;
-    engine.scrub_begin(crate::player::deck_of(&deck));
+    engine.scrub_begin(crate::player::deck_of(&deck), sound.into());
     crate::player::start_ticker(&app);
     Ok(())
 }

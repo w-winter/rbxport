@@ -17,7 +17,7 @@ import { rowMemoryCueColours } from "@/lib/memoryCueColours";
 import { shiftByGridBeats } from "@/lib/player";
 
 import type {
-  AppErrorDto, Backend, JogImageState, Backup, BackupProgress, BackupSizes, Cue, CueTool, DeckEvent, Device, DeviceSettings, Edits, ExplorerRoot, ExportReport,
+  AppErrorDto, Backend, JogImageState, ScrubSound, Backup, BackupProgress, BackupSizes, Cue, CueTool, DeckEvent, Device, DeviceSettings, Edits, ExplorerRoot, ExportReport,
   DatabaseDrive, EditHistoryState, FilterValues, GridState, LibraryProblem, LibrarySummary, Limiter, LinkPeerSeen, LinkStatus, RelatedCriterion, RowDto, SortKey,
   SelectionDetails, SmartRule, StickDefaults, SyncPlaylist, SyncProgress, Tick, TrackDetails, TrackField,
   PreferencesRequest, RelocateProgress, RelocateReport, RelocateSearch, UpdateCheck, UpdateProgress, UpdateReady, ExportProgress,
@@ -37,6 +37,8 @@ declare global {
   interface Window {
     /** The rekordbox xml ids the tree asked to import, in order. */
     __xmlImported?: string[];
+    /** Whether each drag the mock was asked for is heard, in order. */
+    __scrubSounds?: ScrubSound[];
   }
 }
 
@@ -3207,7 +3209,11 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     },
     // A browser has no audio, so a drag is a seek that follows the pointer:
     // the position moves, nothing is heard, and the visuals are the same.
-    deckScrubBegin: () => wait(undefined),
+    deckScrubBegin: (_deck, sound) => {
+      // What each drag asked for, for the tests to read.
+      window.__scrubSounds = [...(window.__scrubSounds ?? []), sound];
+      return wait(undefined);
+    },
     deckScrubTo: (deck, positionMs) => {
       const d = deckOf(deck);
       d.frames = Math.max(-5 * SAMPLE_RATE, Math.round((positionMs / 1000) * SAMPLE_RATE));

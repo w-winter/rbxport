@@ -79,6 +79,7 @@ fn paused_scrubs_on_either_deck_keep_emitting_audio_peaks_until_released() {
             app.handle().clone(),
             app.state(),
             name.into(),
+            rbxport_lib::dto::ScrubSoundDto::Audible,
         ))
         .unwrap();
         let started = Instant::now();

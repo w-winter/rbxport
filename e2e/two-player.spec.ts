@@ -227,6 +227,23 @@ test("GRID lays the grid editor out six across and three down, all of it inside 
   }
 });
 
+test("a drag on the overview is a silent needle search, and one on the detail waveform is heard", async ({ page }) => {
+  const { a } = await twoPlayer(page);
+  const sounds = () => page.evaluate(() => window.__scrubSounds ?? []);
+  const across = async (box: { x: number; y: number; width: number; height: number } | null, from: number, to: number) => {
+    if (!box) throw new Error("no waveform");
+    const y = box.y + box.height / 2;
+    await page.mouse.move(box.x + box.width * from, y);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width * to, y, { steps: 6 });
+    await page.mouse.up();
+  };
+  await across(await a.getByTestId("player-overview").boundingBox(), 0.2, 0.4);
+  await expect.poll(sounds).toEqual(["silent"]);
+  await across(await lane(page, "A").getByTestId("player-detail").boundingBox(), 0.6, 0.4);
+  await expect.poll(sounds).toEqual(["silent", "audible"]);
+});
+
 test("a vertical drag on the BPM circle moves the tempo through its range, up faster, with no fader", async ({ page }) => {
   const { a } = await twoPlayer(page);
   const circle = a.getByRole("group", { name: "Tempo", exact: true });

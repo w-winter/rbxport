@@ -19,7 +19,7 @@ use rtrb::Producer;
 use crate::block::{Block, BLOCK_FRAMES, RING_BLOCKS, RING_SLOTS, SEEK_HEADROOM_BLOCKS};
 use crate::clock::{DeckClock, SeekRequest};
 use crate::decode::Streamer;
-use crate::scrub::{PcmWindow, Scrubber, WINDOW_REACH};
+use crate::scrub::{PcmWindow, ScrubSound, Scrubber, WINDOW_REACH};
 use crate::stretch::{Stretcher, Varispeed, Wsola};
 use crate::{Deck, DeckError, DeckEvent, EventSink};
 
@@ -31,8 +31,9 @@ pub enum Command {
     Wake,
     Seek { frame: u64, request: SeekRequest },
     /// A drag has started. The deck decodes a window around the playhead and
-    /// starts producing from it at whatever rate the drag asks for.
-    ScrubBegin,
+    /// starts producing from it at whatever rate the drag asks for, or
+    /// silence in its place for a silent one.
+    ScrubBegin(ScrubSound),
     /// Where the pointer is, in device-rate frames, and when it said so.
     ///
     /// The instant is stamped where the report enters the engine rather than
@@ -135,6 +136,8 @@ struct Worker {
     before_seek_publication: Option<Box<dyn FnOnce() -> Option<DeckError> + Send>>,
     /// The read head, present only while a drag is running.
     scrubber: Option<Scrubber>,
+    /// Whether that drag is heard.
+    scrub_sound: ScrubSound,
     /// When the pointer last reported, so the next one can be timed.
     last_report: Option<Instant>,
     /// Decoded audio around that head. Emptied when the drag ends, because
@@ -216,6 +219,7 @@ impl Worker {
             #[cfg(test)]
             before_seek_publication: None,
             scrubber: None,
+            scrub_sound: ScrubSound::Audible,
             last_report: None,
             window: PcmWindow::empty(),
             keylock: key_lock(device_rate),
@@ -281,7 +285,7 @@ impl Worker {
         match command {
             Command::Load { request, path } => self.load(request, &path),
             Command::Seek { frame, request } => self.seek(frame, request),
-            Command::ScrubBegin => self.scrub_begin(),
+            Command::ScrubBegin(sound) => self.scrub_begin(sound),
             Command::ScrubTo(frame, pre_roll, at) => self.scrub_to(frame, pre_roll, at),
             Command::ScrubEnd => self.scrub_end(),
             Command::SetTempo(tempo) => self.set_tempo(tempo),
@@ -674,10 +678,11 @@ impl Worker {
     }
 
     /// Starts a drag: the head begins where the playhead is.
-    fn scrub_begin(&mut self) {
+    fn scrub_begin(&mut self, sound: ScrubSound) {
         if self.streamer.is_none() {
             return;
         }
+        self.scrub_sound = sound;
         let at = self.clock.position();
         self.scrubber = Some(Scrubber::new(at, self.device_rate));
         // A new drag times its reports from scratch; the gap since the last
@@ -789,6 +794,11 @@ impl Worker {
         let Some(scrubber) = self.scrubber.as_mut() else { return false };
         let mut block = Block::empty(generation, scrubber.cursor());
         let frames = scrubber.render(&self.window, &mut block.samples);
+        // Rendered all the same, so a silent drag moves the head and lands
+        // exactly as a heard one does; only what reaches the output differs.
+        if self.scrub_sound == ScrubSound::Silent {
+            block.samples.fill(0.0);
+        }
         block.frames = u16::try_from(frames.min(BLOCK_FRAMES)).unwrap_or(0);
         self.producer.push(block).is_ok()
     }
@@ -1230,7 +1240,7 @@ mod tests {
     #[test]
     fn latest_explicit_seek_survives_an_earlier_scrub_end_generation_change() {
         let mut rig = Rig::new(1.0, false);
-        rig.worker.handle(Command::ScrubBegin);
+        rig.worker.handle(Command::ScrubBegin(ScrubSound::Audible));
         let latest = rig.request_seek(24_576);
         let requested_generation = rig.clock.generation();
         // SCRUB END was already queued when the new explicit seek arrived.

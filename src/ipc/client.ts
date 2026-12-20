@@ -547,7 +547,7 @@ async function realBackend(): Promise<Backend> {
     deckSetActiveLoop: (deck, inMs, outMs) => invoke<void>("deck_set_active_loop", { deck, inMs, outMs }),
     deckLoopActive: (deck, on) => invoke<void>("deck_loop_active", { deck, on }),
     deckClearLoop: (deck) => invoke<void>("deck_clear_loop", { deck }),
-    deckScrubBegin: (deck) => invoke<void>("deck_scrub_begin", { deck }),
+    deckScrubBegin: (deck, sound) => invoke<void>("deck_scrub_begin", { deck, sound }),
     deckScrubTo: (deck, positionMs) => invoke<void>("deck_scrub_to", { deck, positionMs }),
     deckScrubEnd: (deck) => invoke<void>("deck_scrub_end", { deck }),
     setMasterLevel: (level) => invoke<void>("set_master_level", { level }),

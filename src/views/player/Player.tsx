@@ -1979,7 +1979,8 @@ export const Player = memo(function Player({
   const scrubOverview = (press: Press) => {
     const box = press.currentTarget.getBoundingClientRect();
     if (box.width <= 0) return false;
-    playback.scrubBegin();
+    // A silent needle search, as rekordbox's full waveform is.
+    playback.scrubBegin("silent");
     playback.scrubTo(((press.clientX - box.left) / box.width) * total);
   };
 
@@ -2000,7 +2001,7 @@ export const Player = memo(function Player({
 
   const startDrag = (press: Press) => {
     grab.current = { x: press.clientX, y: press.clientY, at: playback.positionRef.current, pressedAt: performance.now(), strayed: false };
-    playback.scrubBegin();
+    playback.scrubBegin("audible");
   };
 
   /**

@@ -15,7 +15,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 
 import { confirmedLoads } from "./useLoadedTracks";
 import { getBackend } from "@/ipc/client";
-import type { LoadedTrack, AppErrorDto, Backend, DeckId, Tick } from "@/ipc/types";
+import type { LoadedTrack, AppErrorDto, Backend, DeckId, ScrubSound, Tick } from "@/ipc/types";
 import { canPlay } from "@/ipc/audio";
 import { extrapolate, follow, NO_ANCHOR, pinned, SNAP_SECONDS, type Anchor } from "@/lib/clock";
 
@@ -105,9 +105,10 @@ export interface Playback {
    * `scrubTo` moves it, and `scrubEnd` puts the transport back the way it was
    * found. Measured on the reference library: seeking sixty times a second
    * while playing leaves 2 % of buffers empty and thirty times a second none
-   * at all, so the audio follows a drag without a cache behind it.
+   * at all, so the audio follows a drag without a cache behind it. `sound`
+   * says whether the drag is heard: the overview's needle search is not.
    */
-  scrubBegin: () => void;
+  scrubBegin: (sound: ScrubSound) => void;
   scrubTo: (seconds: number) => void;
   /**
    * Ends a drag. `snap` can move the landing place: a synced deck lands in
@@ -872,7 +873,7 @@ export function usePlayback(
    * transport is not touched: a drag sounds whether or not the deck was
    * playing, and letting go leaves it as it was found.
    */
-  const scrubBegin = useCallback(() => {
+  const scrubBegin = useCallback((sound: ScrubSound) => {
     if (idle || scrubbing.current || !isReady()) return;
     readyStart.current = null;
     scrubbing.current = true;
@@ -884,7 +885,7 @@ export function usePlayback(
     void (async () => {
       try {
         const backend = await getBackend();
-        await backend.deckScrubBegin(DECK);
+        await backend.deckScrubBegin(DECK, sound);
       } catch (failure) {
         setError(reasonFrom(failure));
       }

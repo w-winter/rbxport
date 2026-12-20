@@ -216,6 +216,23 @@ impl From<rbl_index::ListTotals> for ListTotalsDto {
     }
 }
 
+/// Whether a drag is heard, as `src/ipc/types.ts`'s `ScrubSound` names it.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScrubSoundDto {
+    Audible,
+    Silent,
+}
+
+impl From<ScrubSoundDto> for rbl_deck::ScrubSound {
+    fn from(sound: ScrubSoundDto) -> Self {
+        match sound {
+            ScrubSoundDto::Audible => Self::Audible,
+            ScrubSoundDto::Silent => Self::Silent,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum TrackSourceDto {
