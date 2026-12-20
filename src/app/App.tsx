@@ -494,6 +494,12 @@ function AppBody() {
   const setLinkedJump = useCallback((id: string) => {
     setJumpSize({ a: id, b: id });
   }, []);
+  // And each deck's Master Tempo, as rekordbox keeps it per deck.
+  const [masterTempo, setMasterTempo] = useState({ a: restored.masterTempoA, b: restored.masterTempoB });
+  const reportMasterTempo = useMemo(() => ({
+    a: (on: boolean) => setMasterTempo((kept) => kept.a === on ? kept : { ...kept, a: on }),
+    b: (on: boolean) => setMasterTempo((kept) => kept.b === on ? kept : { ...kept, b: on }),
+  }), []);
   const [query, setQuery] = useState("");
   const [searchField, setSearchField] = useState<TrackSearchField>("all");
   // The tree's width, dragged by the splitter. Held here because the grid that
@@ -3565,8 +3571,10 @@ function AppBody() {
       waveformZoom,
       jumpSize,
       dualControl: dual,
+      masterTempoA: masterTempo.a,
+      masterTempoB: masterTempo.b,
     });
-  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual]);
+  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual, masterTempo]);
 
   // The last screen, handed to the table until the backend answers. Dropped as
   // soon as the library is up, so a stale row cannot outlive its replacement —
@@ -3740,6 +3748,8 @@ function AppBody() {
             onBars={deckCount(layout) > 1 && dual ? setLinkedZoom : setZoomA}
             jumpSize={jumpSize.a}
             onJumpSize={deckCount(layout) > 1 && dual ? setLinkedJump : setJumpA}
+            savedMasterTempo={masterTempo.a}
+            onMasterTempo={reportMasterTempo.a}
             publishSync={publishSync.a}
             {...(deckCount(layout) > 1 ? { peerSync: peerSync.a } : {})}
             isMaster={syncMaster === "a"}
@@ -3787,6 +3797,8 @@ function AppBody() {
               onBars={dual ? setLinkedZoom : setZoomB}
               jumpSize={dual ? jumpSize.a : jumpSize.b}
               onJumpSize={dual ? setLinkedJump : setJumpB}
+              savedMasterTempo={masterTempo.b}
+              onMasterTempo={reportMasterTempo.b}
               publishSync={publishSync.b}
               peerSync={peerSync.b}
               isMaster={syncMaster === "b"}

@@ -227,7 +227,9 @@ export function reasonFrom(error: unknown): string {
   return FALLBACK;
 }
 
-export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK, renderPosition = true, loadIntent = 0): Playback {
+export function usePlayback(
+  trackId: string | null, DECK: DeckId = DEFAULT_DECK, renderPosition = true, loadIntent = 0, savedMasterTempo = false,
+): Playback {
   const [playing, setPlaying] = useState(false);
   const [confirmedPlayOrder, setConfirmedPlayOrder] = useState<number | null>(null);
   const enginePlaying = useRef(false);
@@ -237,7 +239,7 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
     setLoadedTrack(previous => previous?.[0] === owner?.[0] && previous?.[1] === owner?.[1] ? previous : owner);
   }, [DECK]);
   const [tempo, setTempoState] = useState(1);
-  const [masterTempo, setMasterTempoState] = useState(false);
+  const [masterTempo, setMasterTempoState] = useState(savedMasterTempo);
   const [keyShift, setKeyShiftState] = useState(0);
   const [shiftsKey, setShiftsKey] = useState(true);
   const [loop, setLoopState] = useState<DeckLoop | null>(null);
@@ -293,7 +295,12 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
   // Ticks still describe the audio clock while a new tempo is in flight.
   // Keep the requested tempo for the display and the next load until it lands.
   const tempoIntent = useRef<{ value: number; sent: boolean } | null>(null);
-  const desiredMasterTempo = useRef(false);
+  const desiredMasterTempo = useRef(savedMasterTempo);
+  // Master Tempo as asked for, kept over the ticks until the engine has been
+  // told, as `tempoIntent` keeps the tempo. The saved one is asked for from
+  // the start: the engine opens every deck with it off, and a tick saying so
+  // must not overwrite it before the first load sends it.
+  const masterTempoIntent = useRef<{ value: boolean; sent: boolean } | null>({ value: savedMasterTempo, sent: false });
   const desiredKeyShift = useRef(0);
   const desiredLoop = useRef<DeckLoop | null>(null);
   const pendingLoop = useRef<DeckLoop | null>(null);
@@ -340,7 +347,11 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
           backend.deckTempo(DECK, intent?.value ?? engineTempo.current).then(() => {
             if (intent) intent.sent = true;
           }),
-          backend.deckMasterTempo(DECK, desiredMasterTempo.current),
+          (async () => {
+            const mtIntent = masterTempoIntent.current;
+            await backend.deckMasterTempo(DECK, desiredMasterTempo.current);
+            if (mtIntent) mtIntent.sent = true;
+          })(),
           backend.deckKeyShift(DECK, desiredKeyShift.current),
         ]);
         if (!currentLoad(request)) return;
@@ -484,8 +495,11 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
       const intent = tempoIntent.current;
       if (intent?.sent && Math.fround(intent.value) === Math.fround(engineTempo.current)) tempoIntent.current = null;
       setTempoState(tempoIntent.current?.value ?? engineTempo.current);
-      setMasterTempoState(deck.masterTempo);
-      desiredMasterTempo.current = deck.masterTempo;
+      const mtIntent = masterTempoIntent.current;
+      if (mtIntent?.sent && mtIntent.value === deck.masterTempo) masterTempoIntent.current = null;
+      const shownMasterTempo = masterTempoIntent.current?.value ?? deck.masterTempo;
+      setMasterTempoState(shownMasterTempo);
+      desiredMasterTempo.current = shownMasterTempo;
       setKeyShiftState(deck.keyShift);
       desiredKeyShift.current = deck.keyShift;
       setShiftsKey(tick.shiftsKey);
@@ -991,6 +1005,8 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
   const setMasterTempo = useCallback(
     (on: boolean) => {
       if (idle) return;
+      const intent = { value: on, sent: false };
+      masterTempoIntent.current = intent;
       desiredMasterTempo.current = on;
       setMasterTempoState(on);
       if (!isLoaded()) return;
@@ -998,7 +1014,10 @@ export function usePlayback(trackId: string | null, DECK: DeckId = DEFAULT_DECK,
         try {
           const backend = await getBackend();
           await backend.deckMasterTempo(DECK, on);
+          intent.sent = true;
         } catch (failure) {
+          // The next tick shows what the engine holds.
+          if (masterTempoIntent.current === intent) masterTempoIntent.current = null;
           setError(reasonFrom(failure));
         }
       })();

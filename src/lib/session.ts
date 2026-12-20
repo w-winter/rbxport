@@ -95,6 +95,9 @@ export interface Session {
   jumpSize: { a: string; b: string };
   /** Whether DUAL CONTROL, which links both decks' zoom and beat jump, was on. */
   dualControl: boolean;
+  /** Each deck's Master Tempo, kept across restarts as rekordbox keeps it. */
+  masterTempoA: boolean;
+  masterTempoB: boolean;
 }
 
 /**
@@ -157,6 +160,8 @@ export const DEFAULT_SESSION: Session = {
   waveformZoom: { a: DETAIL_BARS, b: DETAIL_BARS },
   jumpSize: { a: JUMP_SIZE_ID, b: JUMP_SIZE_ID },
   dualControl: false,
+  masterTempoA: false,
+  masterTempoB: false,
 };
 
 /** Every sort column, so a new one cannot be left out of what is restored. */
@@ -282,6 +287,8 @@ export function sanitiseSession(value: unknown): Session {
           }
         : { a: JUMP_SIZE_ID, b: JUMP_SIZE_ID },
     dualControl: raw.dualControl === true,
+    masterTempoA: raw.masterTempoA === true,
+    masterTempoB: raw.masterTempoB === true,
   };
 }
 

@@ -806,6 +806,29 @@ test("a new track on the master deck hands MASTER to the other deck", async ({ p
   expect(Number(await bpmB.innerText())).toBeCloseTo(master, 1);
 });
 
+test("each deck's Master Tempo comes back after a restart, and a load keeps it", async ({ page }) => {
+  const { a, b } = await twoPlayer(page);
+  const mt = (deck: Locator) => deck.getByRole("button", { name: "Master tempo" });
+  await expect(mt(a)).toHaveAttribute("aria-pressed", "false");
+  await expect(mt(b)).toHaveAttribute("aria-pressed", "false");
+  await mt(b).click();
+  await expect(mt(b)).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => page.evaluate(() => {
+    // SAFETY: the session is the app's own JSON, read back as it wrote it.
+    const session = JSON.parse(localStorage.getItem("rbl.session") ?? "{}") as { masterTempoB?: boolean };
+    return session.masterTempoB;
+  })).toBe(true);
+
+  // A restart, then both decks loaded again: the engine opens them with
+  // Master Tempo off, and B's must not follow it.
+  const again = await twoPlayer(page);
+  await expect(mt(again.b)).toHaveAttribute("aria-pressed", "true");
+  await expect(mt(again.a)).toHaveAttribute("aria-pressed", "false");
+  await again.b.getByRole("button", { name: "Play", exact: true }).click();
+  await page.waitForTimeout(500);
+  await expect(mt(again.b)).toHaveAttribute("aria-pressed", "true");
+});
+
 /** The zoom each deck was last given, in bars, as the session stores it. */
 const zoomOf = (page: Page) => page.evaluate(() => {
   const raw = localStorage.getItem("rbl.session") ?? "{}";

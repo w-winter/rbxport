@@ -52,6 +52,8 @@ describe("sanitiseSession", () => {
       waveformZoom: { a: 4, b: 32 },
       jumpSize: { a: "8bars", b: "fine" },
       dualControl: true,
+      masterTempoA: true,
+      masterTempoB: false,
     };
     expect(sanitiseSession(session)).toEqual(session);
   });

@@ -231,6 +231,9 @@ export interface PlayerProps {
   onBars?: (bars: number) => void;
   jumpSize?: string;
   onJumpSize?: (id: string) => void;
+  /** The deck's Master Tempo from the last run, and where each change to it is reported, to be kept for the next. */
+  savedMasterTempo?: boolean;
+  onMasterTempo?: (on: boolean) => void;
   /**
    * Sync, which needs both decks and so is arranged by the shell.
    *
@@ -905,13 +908,14 @@ export const Player = memo(function Player({
   onExportTrack, devices = [], onExportLoop,
   dragging = false, deck = "a", loadIntent = 0,
   simple = false, waveSlot, dual = false, publishZoom, onWheelZoom,
-  bars: linkedBars, onBars, jumpSize: linkedJump, onJumpSize,
+  bars: linkedBars, onBars, jumpSize: linkedJump, onJumpSize, savedMasterTempo = false, onMasterTempo,
   publishSync, peerSync, isMaster = false, onMaster, synced = false, syncOn = synced, onSyncToggle, onStartPlaying, onMasterPlayback, onLoadedTrack,
   leaderBpmX100 = null, onPlayingBpm, onKeyShift, onGridNudge, publishGridFollow, readOnly = false,
   drawing = false,
 }: PlayerProps) {
-  const playback = usePlayback(track?.id ?? null, deck, false, loadIntent);
+  const playback = usePlayback(track?.id ?? null, deck, false, loadIntent, savedMasterTempo);
   useEffect(() => { onLoadedTrack?.(playback.loadedTrack); }, [onLoadedTrack, playback.loadedTrack]);
+  useEffect(() => { onMasterTempo?.(playback.masterTempo); }, [onMasterTempo, playback.masterTempo]);
   /*
    * Pitch Bend + and - (#622): the speed moves while the key is down and
    * goes back when it comes up (see `pitchBend.ts`). The ref is for the key
