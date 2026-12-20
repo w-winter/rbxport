@@ -585,6 +585,33 @@ test("Show BPM changes controls waveform annotations and persists", async ({page
   await expect(reopened.getByRole("checkbox", {name:"Show BPM changes", exact:true})).not.toBeChecked();
 });
 
+test("Phrase (Enlarged Waveform) lays the phrases along the bottom of the detail, named while their types are shown", async ({ page }) => {
+  await open(page);
+  await load(page);
+  const detail = page.getByTestId("player-detail");
+  const overlay = detail.getByTestId("player-phrase-overlay");
+  const blocks = overlay.locator("[data-kind]");
+  const named = async () => (await blocks.allTextContents()).filter((text) => text.trim() !== "").length;
+  await expect(blocks.first()).toBeAttached();
+  const band = await overlay.boundingBox();
+  const lane = await detail.boundingBox();
+  expect((band?.y ?? 0) + (band?.height ?? 0)).toBeCloseTo((lane?.y ?? 0) + (lane?.height ?? 0), 0);
+  await expect.poll(named).toBeGreaterThan(0);
+
+  const dialog = await prefs(page);
+  await dialog.getByRole("tab", { name: "Layout", exact: true }).click();
+  const types = dialog.getByRole("switch", { name: "Always show types of phrases" });
+  await types.click();
+  await expect.poll(named).toBe(0);
+  await expect(blocks.first()).toBeAttached();
+  // The types stay a choice while only the enlarged waveform shows phrases.
+  await dialog.getByRole("checkbox", { name: "Phrase (Full Waveform)" }).click();
+  await expect(types).toBeEnabled();
+  await dialog.getByRole("checkbox", { name: "Phrase (Enlarged Waveform)" }).click();
+  await expect(overlay).toHaveCount(0);
+  await expect(types).toBeDisabled();
+});
+
 test("Browse › FontSize and Line Space apply to the playlist tree", async ({ page }) => {
   await page.addInitScript(() =>
     localStorage.setItem("rbl.preferences", JSON.stringify({ view: { browseFontSize: 4, browseLineSpace: 4 } })));

@@ -171,9 +171,11 @@ export interface ViewPreferences {
    * this window is set up, for this person.
    */
   shortcuts: string[];
+  /** Phrases › Phrase (Enlarged Waveform): the phrase blocks along the bottom of the detail waveform. */
+  phraseEnlarged: boolean;
   /** Phrases › Phrase (Full Waveform): the phrase strip over the overview. */
   phraseFull: boolean;
-  /** Phrases › Always show types of phrases: the labels in that strip. */
+  /** Phrases › Always show types of phrases: the names in the strip and in the detail's blocks. */
   phraseLabels: boolean;
   /** Vocal › Vocal (Full Waveform): the vocal strip under the overview. */
   vocalFull: boolean;
@@ -431,6 +433,7 @@ export const DEFAULT_PREFERENCES: Preferences = {
     allTracks: true,
     playlistCounts: false,
     shortcuts: [],
+    phraseEnlarged: true,
     phraseFull: true,
     phraseLabels: true,
     vocalFull: true,
@@ -623,6 +626,7 @@ export function sanitisePreferences(value: unknown): Preferences {
       allTracks: bool(view.allTracks, d.view.allTracks),
       playlistCounts: bool(view.playlistCounts, d.view.playlistCounts),
       shortcuts: strings(view.shortcuts),
+      phraseEnlarged: bool(view.phraseEnlarged, d.view.phraseEnlarged),
       phraseFull: bool(view.phraseFull, d.view.phraseFull),
       phraseLabels: bool(view.phraseLabels, d.view.phraseLabels),
       vocalFull: bool(view.vocalFull, d.view.vocalFull),

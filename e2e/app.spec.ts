@@ -1841,7 +1841,7 @@ test("the detail waveform draws a beat grid with heavier downbeats", async ({ pa
   // The beat head starts below the cue badge and overlaps the waveform top;
   // the former 15px extension rule would unnecessarily shrink the waveform.
   const band = await detail.boundingBox();
-  const marker = await detail.locator("span").first().boundingBox();
+  const marker = await detail.getByTestId("beat-grid-marker").first().boundingBox();
   const token = (name: string) =>
     page.evaluate((n) => Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(n)), name);
   expect((marker?.y ?? 0) - (band?.y ?? 0)).toBeCloseTo(

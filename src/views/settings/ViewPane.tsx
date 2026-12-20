@@ -134,6 +134,12 @@ export function ViewPane({ tab, onResetColumns, onResetLayout }: ViewPaneProps) 
           <Separator />
           <Sub>Phrases</Sub>
           <Checkbox
+            label="Phrase (Enlarged Waveform)"
+            nested
+            checked={view.phraseEnlarged}
+            onChange={(phraseEnlarged) => set({ phraseEnlarged })}
+          />
+          <Checkbox
             label="Phrase (Full Waveform)"
             nested
             checked={view.phraseFull}
@@ -143,7 +149,7 @@ export function ViewPane({ tab, onResetColumns, onResetLayout }: ViewPaneProps) 
             label="Always show types of phrases"
             nested
             checked={view.phraseLabels}
-            disabled={!view.phraseFull}
+            disabled={!view.phraseFull && !view.phraseEnlarged}
             onChange={(phraseLabels) => set({ phraseLabels })}
           />
           <Separator />

@@ -1,0 +1,37 @@
+/* The phrase band along the bottom of the detail waveform: rekordbox's
+   colours, let through enough that the waveform reads under them. */
+.overlay {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--s-phrase-overlay-h);
+  pointer-events: none;
+}
+
+.block {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--phrase-colour) var(--phrase-overlay-strength), transparent);
+  /* Butted, as the phrase strip's are: the phrases tile the whole track. */
+  border-right: 1px solid var(--c-black);
+  color: var(--c-text);
+  font-size: var(--f-size-xs);
+  --phrase-overlay-strength: 60%;
+}
+
+.block[data-kind="intro"] { --phrase-colour: var(--c-phrase-intro); }
+.block[data-kind="verse"] { --phrase-colour: var(--c-phrase-verse); }
+.block[data-kind="bridge"] { --phrase-colour: var(--c-phrase-bridge); }
+.block[data-kind="chorus"] { --phrase-colour: var(--c-phrase-chorus); }
+.block[data-kind="up"] { --phrase-colour: var(--c-phrase-up); }
+.block[data-kind="up2"] { --phrase-colour: var(--c-phrase-up2); }
+.block[data-kind="up3"] { --phrase-colour: var(--c-phrase-up3); }
+.block[data-kind="down"] { --phrase-colour: var(--c-phrase-down); }
+.block[data-kind="outro"] { --phrase-colour: var(--c-phrase-outro); }

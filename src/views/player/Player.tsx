@@ -124,6 +124,7 @@ import { useHoldRepeat } from "./useHoldRepeat";
 import { jumpHead } from "./beatJump";
 import { JumpButton } from "./JumpButton";
 import { DeckInfo } from "./DeckInfo";
+import { PhraseOverlay } from "./PhraseOverlay";
 import {
   DualControlArea, DualDeckButtons, DualHead, DualHotCuePads, DualLoopCluster, DualPadPanel, DualTempoSlider,
   JOG_DEGREES_PER_SECOND, JogDisplay, TempoPercent, type PadView,
@@ -2684,6 +2685,10 @@ export const Player = memo(function Player({
                   } : undefined}
                   inset={waveInset()}
                 />
+              ) : null}
+              {/* Under the grid and the cues, which are drawn over it. */}
+              {viewPrefs.phraseEnlarged && total > 0 ? (
+                <PhraseOverlay phrases={phrases} totalMs={total * 1000} beatMs={beatMs} window={window} labels={viewPrefs.phraseLabels} />
               ) : null}
               <BeatGrid
                 grid={grid}
