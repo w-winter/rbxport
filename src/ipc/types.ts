@@ -88,7 +88,12 @@ export type TrackSource =
    * stick's own database. `revision` changes after an edit to the stick so
    * the view is opened again; the backend does not read it.
    */
-  | { kind: "device"; path: string; format: DeviceFormat; playlist: string; revision?: number };
+  | { kind: "device"; path: string; format: DeviceFormat; playlist: string; revision?: number }
+  /**
+   * A rekordbox XML file browsed in the tree: the folder or playlist at
+   * `node` in the file's tree, or every track for null. Read from the file.
+   */
+  | { kind: "rekordboxXml"; path: string; node: number | null };
 
 /** The Related Tracks section's criteria: rekordbox's own three. */
 export type RelatedCriterion = "bpmKey" | "genreRecent" | "artist" | "suggestion";
@@ -171,7 +176,9 @@ export interface TreeNode {
      * OneLibrary), its All Tracks and Playlists headings, and its folders
      * and playlists.
      */
-    | "deviceLibrary" | "deviceAllTracks" | "devicePlaylists" | "deviceFolder" | "devicePlaylist";
+    | "deviceLibrary" | "deviceAllTracks" | "devicePlaylists" | "deviceFolder" | "devicePlaylist"
+    /** rekordbox's rekordbox xml section: its heading, and the All Tracks, folders and playlists of the file chosen there. */
+    | "rekordboxXml" | "xmlAllTracks" | "xmlFolder" | "xmlPlaylist";
   depth: number;
   /** Undefined for leaves. */
   expanded?: boolean;
@@ -580,6 +587,18 @@ export interface Backend {
    * {@link ItunesLibrary} tree — into the library, folders above them kept.
    */
   importItunesSelected(path: string, ids: readonly string[], confirmReplace: ConfirmReplace): Promise<XmlImportReport | null>;
+  /**
+   * Picks a rekordbox XML file in the file dialog and reads its playlist
+   * tree, ids `xml:<index>`, for the tree's rekordbox xml section. Null when
+   * the dialog is cancelled. Nothing is imported.
+   */
+  chooseRekordboxXml(): Promise<RekordboxXmlFile | null>;
+  /**
+   * Imports the rekordbox XML folders and playlists picked in the tree —
+   * `xml:<index>` ids — with the folders above them, asking `confirmReplace`
+   * as {@link importXml} does.
+   */
+  importXmlSelected(path: string, ids: readonly string[], confirmReplace: ConfirmReplace): Promise<XmlImportReport | null>;
   /**
    * Writes the collection as rekordbox's XML where the platform's save
    * dialog says; resolves to how many tracks, or null when cancelled.
@@ -1997,6 +2016,13 @@ export interface FolderPlaylistReport {
 export interface ItunesLibrary {
   path: string;
   /** Folders and playlists only, ids `itunes:<index>`, top level at depth 1. */
+  tree: TreeNode[];
+}
+
+/** A rekordbox XML file read for the tree: where it is, and its playlist tree. */
+export interface RekordboxXmlFile {
+  path: string;
+  /** Folders and playlists only, ids `xml:<index>`, top level at depth 1. */
   tree: TreeNode[];
 }
 

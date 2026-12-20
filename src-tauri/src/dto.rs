@@ -225,6 +225,10 @@ pub enum TrackSourceDto {
     Playlist { id: String },
     #[serde(rename = "playlistFolder")]
     PlaylistFolder { id: String },
+    /// A rekordbox XML file browsed in the tree: one of its folders or
+    /// playlists by its place in the file's tree, or every track for none.
+    #[serde(rename = "rekordboxXml")]
+    RekordboxXml { path: String, node: Option<usize> },
     #[serde(rename = "history")]
     History { id: String },
     /// A folder on disk, for the Explorer. Empty for the section heading,

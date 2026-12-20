@@ -35,13 +35,43 @@ export function importSummary(imported: XmlImportReport): string {
  * `landed`. Before replacing lists already in the library it asks
  * rekordbox's question (#152); Cancel imports nothing.
  */
-export async function importCollection(
+export function importCollection(
   source: "rekordbox" | "itunes",
   t: Translate,
   setNote: (note: Note) => void,
   landed: (backend: Backend, imported: XmlImportReport) => Promise<void>,
 ): Promise<void> {
-  setNote({ text: source === "itunes" ? "Choosing the iTunes Library.xml…" : "Choosing a rekordbox XML file…", failed: false });
+  return runImport(
+    source === "itunes" ? "Choosing the iTunes Library.xml…" : "Choosing a rekordbox XML file…",
+    (backend, confirmReplace) => source === "itunes" ? backend.importItunes(confirmReplace) : backend.importXml(confirmReplace),
+    t, setNote, landed,
+  );
+}
+
+/**
+ * The tree's rekordbox xml › Import Playlist: imports the picked folders and
+ * playlists — `xml:<index>` ids — of the file at `path`, as a whole file is
+ * imported, with the same progress, question and summary.
+ */
+export function importXmlPlaylists(
+  path: string,
+  ids: readonly string[],
+  t: Translate,
+  setNote: (note: Note) => void,
+  landed: (backend: Backend, imported: XmlImportReport) => Promise<void>,
+): Promise<void> {
+  return runImport("Importing…", (backend, confirmReplace) => backend.importXmlSelected(path, ids, confirmReplace), t, setNote, landed);
+}
+
+/** An import with its progress on the status line, its question before replacing, and its summary. */
+async function runImport(
+  starting: string,
+  start: (backend: Backend, confirmReplace: () => Promise<boolean>) => Promise<XmlImportReport | null>,
+  t: Translate,
+  setNote: (note: Note) => void,
+  landed: (backend: Backend, imported: XmlImportReport) => Promise<void>,
+): Promise<void> {
+  setNote({ text: starting, failed: false });
   let stopProgress = () => {};
   let finished = false;
   try {
@@ -56,10 +86,7 @@ export async function importCollection(
         busy: true,
       });
     });
-    const confirmReplace = () => askToReplaceLists(backend, t);
-    const imported = source === "itunes"
-      ? await backend.importItunes(confirmReplace)
-      : await backend.importXml(confirmReplace);
+    const imported = await start(backend, () => askToReplaceLists(backend, t));
     if (imported === null) {
       setNote(null);
       return;

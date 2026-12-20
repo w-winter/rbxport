@@ -33,6 +33,13 @@ import { MY_TAG_LIMIT, newMyTagName } from "@/lib/myTags";
 import { referenceDeviceSettings } from "./mock-device-settings";
 import { createMockDeviceLibraries, type MockImportEntry } from "./mock-device-library";
 
+declare global {
+  interface Window {
+    /** The rekordbox xml ids the tree asked to import, in order. */
+    __xmlImported?: string[];
+  }
+}
+
 const ARTISTS = [
   "MORTEN", "ARTBAT", "Meduza", "Vintage Culture", "Tujamo", "UMEK", "Kryder", "Joel Corry",
   "Carl Bee", "Pretty Pink", "Dommo", "Eric Prydz", "Sarah de Warren", "Timmy Trumpet",
@@ -269,6 +276,26 @@ const EXPLORER_FILES: ReadonlyMap<string, readonly (number | string)[]> = new Ma
 ]);
 
 /** A row for a file the library does not hold: its name, and nothing else. */
+/**
+ * The rekordbox XML file the mock's file dialog picks: a folder holding one
+ * playlist, and a playlist beside it. `files` lists each node's tracks, the
+ * folder's being the playlist's below it.
+ */
+const MOCK_XML = {
+  path: "/Users/mock/Music/rekordbox.xml",
+  folder: "/Users/mock/Music/xml",
+  tree: [
+    { id: "xml:0", name: "Sets", kind: "folder", depth: 1 },
+    { id: "xml:1", name: "Warm up", kind: "playlist", depth: 2, childCount: 2 },
+    { id: "xml:2", name: "Peak", kind: "playlist", depth: 1, childCount: 3 },
+  ] satisfies TreeNode[],
+  files: [
+    ["Intro Tool.wav", "Deep Roller.mp3"],
+    ["Intro Tool.wav", "Deep Roller.mp3"],
+    ["Big Room.mp3", "Breakdown.wav", "Closer.mp3"],
+  ],
+};
+
 function looseRow(folder: string, name: string, position: number): RowDto {
   return {
     id: `file:${folder}/${name}`,
@@ -2477,6 +2504,14 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         folderViews.set(viewId, rows);
         return wait<ViewHandle>({ viewId, len: rows.length, gen: 1 });
       }
+      if (spec.source.kind === "rekordboxXml") {
+        const node = spec.source.node;
+        const names = node === null ? MOCK_XML.files.flatMap((list) => list) : MOCK_XML.files[node] ?? [];
+        const rows = names.map((name, at) => looseRow(MOCK_XML.folder, name, at + 1));
+        const viewId = nextViewId++;
+        folderViews.set(viewId, rows);
+        return wait<ViewHandle>({ viewId, len: rows.length, gen: 1 });
+      }
       if (spec.source.kind === "folder") {
         const folder = spec.source.path;
         const q = fold(spec.query.trim());
@@ -3745,6 +3780,12 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       ],
     }),
     chooseItunesLibrary: () => wait(null),
+    chooseRekordboxXml: () => wait({ path: MOCK_XML.path, tree: MOCK_XML.tree }),
+    importXmlSelected: (_path, ids) => {
+      // What the tree asked to import, for the tests to read.
+      window.__xmlImported = [...(window.__xmlImported ?? []), ...ids];
+      return wait({ imported: 2, existing: 0, skipped: [], playlists: ids.length, cues: 0, tracks: [] });
+    },
     importItunesSelected: (_path, ids) => wait({ imported: ids.length, existing: 0, skipped: [], playlists: ids.length, cues: 0, tracks: [] }),
     // The mock's phrases are drawn from a table, not a file: nothing to cut.
     editPhrase: () => wait(false),

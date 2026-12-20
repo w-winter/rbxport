@@ -380,6 +380,19 @@ export function treeMenu(
 /** What the Devices tree's menus do over a stick's own playlists. */
 export type DeviceTreeAction = "deviceCreatePlaylist" | "deviceCreateFolder" | "deviceDelete" | "deviceImportPlaylist";
 
+export type XmlTreeAction = "chooseRekordboxXml" | "importXmlPlaylist";
+
+/**
+ * Right-clicking in the tree's rekordbox xml section: the heading chooses
+ * the file to show, and a folder or playlist of it is imported into the
+ * library, the folders above it with it, as rekordbox's Import Playlist does.
+ */
+export function xmlTreeMenu(kind: "rekordboxXml" | "xmlFolder" | "xmlPlaylist"): readonly MenuRow<XmlTreeAction>[] {
+  return kind === "rekordboxXml"
+    ? [{ label: "Choose rekordbox xml…", action: "chooseRekordboxXml" }]
+    : [{ label: "Import Playlist", action: "importXmlPlaylist" }];
+}
+
 /**
  * Right-clicking under a stick in the Devices tree: its Playlists heading, a
  * folder, or a playlist of one of its libraries, top to bottom as rekordbox

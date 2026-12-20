@@ -287,6 +287,10 @@ pub async fn open_view(state: State<'_, Arc<AppState>>, spec: ViewSpecDto) -> Ap
     if let crate::dto::TrackSourceDto::Device { path, format, playlist } = &spec.source {
         return crate::device_library::open_view(&state, path.clone(), format.clone(), playlist.clone(), &spec).await;
     }
+    // A rekordbox XML browsed in the tree is read from the file.
+    if let crate::dto::TrackSourceDto::RekordboxXml { path, node } = &spec.source {
+        return crate::xml_view::open_view(&state, path.clone(), *node, &spec).await;
+    }
     let library = state.library()?;
     // A folder is read from disk, not from the index, so it takes its own
     // path before the source is translated.
@@ -5056,13 +5060,16 @@ pub async fn import_itunes<R: tauri::Runtime>(
 /// The iTunes column's playlist tree: folders and playlists only, flattened
 /// with a 1-based depth to sit beside the rekordbox column, and an
 /// `itunes:<index>` id so a selective import can name the chosen ones.
-fn itunes_tree_dto(library: &rbl_db::xml::XmlLibrary) -> Vec<TreeNodeDto> {
+/// A collection file's playlist tree, ids `<prefix>:<index>` in the file's
+/// depth-first order: the iTunes library's for the Sync Manager, a rekordbox
+/// XML's for the tree.
+fn collection_tree_dto(library: &rbl_db::xml::XmlLibrary, prefix: &str) -> Vec<TreeNodeDto> {
     library
         .nodes
         .iter()
         .enumerate()
         .map(|(index, node)| TreeNodeDto {
-            id: format!("itunes:{index}"),
+            id: format!("{prefix}:{index}"),
             name: node.name.clone(),
             kind: if node.folder { "folder" } else { "playlist" },
             // Parsed 0-based below ROOT; the Sync Manager draws top-level rows
@@ -5087,7 +5094,7 @@ pub async fn itunes_default_library() -> AppResult<Option<ItunesLibraryDto>> {
             if let Some(library) = rbl_db::itunes::parse(&text) {
                 return Ok(Some(ItunesLibraryDto {
                     path: path.to_string_lossy().into_owned(),
-                    tree: itunes_tree_dto(&library),
+                    tree: collection_tree_dto(&library, "itunes"),
                 }));
             }
         }
@@ -5105,7 +5112,7 @@ pub async fn itunes_library_at(path: String) -> AppResult<ItunesLibraryDto> {
         })?;
         let library = rbl_db::itunes::parse(&text)
             .ok_or_else(|| AppError::new(ErrorKind::Malformed, "That is not an iTunes or Music library file."))?;
-        Ok(ItunesLibraryDto { path, tree: itunes_tree_dto(&library) })
+        Ok(ItunesLibraryDto { path, tree: collection_tree_dto(&library, "itunes") })
     })
     .await
 }
@@ -5131,6 +5138,39 @@ pub async fn import_itunes_selected<R: tauri::Runtime>(
         let full = rbl_db::itunes::parse(text)
             .ok_or_else(|| AppError::new(ErrorKind::Malformed, "That is not an iTunes or Music library file."))?;
         Ok(rbl_db::xml::subset(&full, &keep))
+    })
+    .await
+}
+
+/// A rekordbox XML file for the tree to browse: where it is, and its
+/// playlist tree with ids `xml:<index>`. Nothing is imported yet.
+#[tauri::command]
+pub async fn rekordbox_xml_at(path: String) -> AppResult<ItunesLibraryDto> {
+    blocking("rekordbox_xml_at", move || {
+        let library = crate::xml_view::read(&path)?;
+        Ok(ItunesLibraryDto { tree: collection_tree_dto(&library, "xml"), path })
+    })
+    .await
+}
+
+/// Imports the rekordbox XML folders and playlists picked in the tree —
+/// `xml:<index>` ids from [`rekordbox_xml_at`] — with the folders above them,
+/// through the same importer a whole file goes through.
+#[tauri::command]
+pub async fn import_xml_selected<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, Arc<AppState>>,
+    path: String,
+    ids: Vec<String>,
+    replace: Option<bool>,
+) -> AppResult<XmlImportReportDto> {
+    let keep: std::collections::BTreeSet<usize> =
+        ids.iter().filter_map(|id| id.strip_prefix("xml:").and_then(|n| n.parse().ok())).collect();
+    if keep.is_empty() {
+        return Err(AppError::new(ErrorKind::Malformed, "Select at least one rekordbox xml playlist to import."));
+    }
+    import_collection(app, state, path, "import_xml_selected", replace.unwrap_or(false), move |text| {
+        Ok(rbl_db::xml::subset(&rbl_db::xml::XmlLibrary::parse(text), &keep))
     })
     .await
 }

@@ -13,7 +13,7 @@ import { useState, type CSSProperties, type SVGProps } from "react";
 import type { Source } from "@/lib/tree";
 
 import { ContextMenu } from "@/components/ContextMenu";
-import { DeviceIcon, ExplorerIcon, FolderIcon, HistoryIcon, ListIcon, SyncIcon } from "@/components/icons";
+import { DeviceIcon, ExplorerIcon, FileIcon, FolderIcon, HistoryIcon, ListIcon, SyncIcon } from "@/components/icons";
 import { shortcutMenu } from "@/lib/contextMenus";
 import { BROWSE_ICON_SIZES } from "@/lib/preferences";
 import { usePreferences, useTooltip } from "@/store/usePreferences";
@@ -41,6 +41,10 @@ const SOURCES: ReadonlyArray<{
   // Track Suggestion, Information, Sub-browser); where it shows the list
   // its Add To Tag List fills is not known. The icon is the playlist's.
   { id: "tagList", label: "Tag List", Icon: ListIcon },
+  // Ours too: rekordbox lists its rekordbox xml in the tree, under the rest,
+  // with no button on the rail. Here the tree shows one section at a time,
+  // so the section needs a way in.
+  { id: "rekordboxXml", label: "rekordbox xml", Icon: FileIcon },
 ];
 
 export interface SourceRailProps {

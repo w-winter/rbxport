@@ -5,7 +5,9 @@ import { ConfirmHost } from "@/components/ConfirmDialog";
 import type { ColorOwner } from "@/store/useColorNames";
 import type { DuplicateAnswer } from "@/components/DuplicateTracksDialog";
 import { dropFolders, importPlaylistFilesInto, type FolderClashAnswer } from "@/lib/folderDrop";
-import { importCollection } from "@/lib/xmlImport";
+import { importCollection, importXmlPlaylists } from "@/lib/xmlImport";
+import { parseXmlNodeId, xmlImportId } from "@/lib/rekordboxXml";
+import { useRekordboxXml } from "@/store/useRekordboxXml";
 import { JobQueue, slices, type JobView } from "@/lib/jobQueue";
 import { importInSlices, removeInSlices } from "@/lib/bulkJobs";
 import { INITIAL_SYNC, deckStartedPlaying, isFollowing, masterOutputOnAir, pressMaster, pressMasterButton, selectSyncMaster, toggleBeatSync, type MasterPlayback, type SyncState } from "@/lib/syncMaster";
@@ -2701,6 +2703,22 @@ function AppBody() {
 
   // File > Import rekordbox xml / iTunes Library. The small import helpers
   // share the already lazy main window chunk to avoid separate wrappers.
+  // rekordbox xml › Import Playlist: a folder or playlist of the file the
+  // tree shows, with the folders above it, as File › Import imports a whole one.
+  const importXmlPlaylist = useCallback((node: TreeNode) => {
+    const file = parseXmlNodeId(node.id);
+    const id = xmlImportId(node);
+    if (file === null || id === null || !requireImportReady()) return;
+    if (readOnly) {
+      refuse(refusal(advancedPrefs.protectLibrary));
+      return;
+    }
+    void importXmlPlaylists(file.path, [id], t, setNote, async (backend, imported) => {
+      await refreshPlaylistTree(backend);
+      if (analysisPrefs.auto && imported.tracks.length > 0) analysis.add(imported.tracks);
+    });
+  }, [requireImportReady, readOnly, refuse, advancedPrefs.protectLibrary, t, refreshPlaylistTree, analysisPrefs.auto, analysis]);
+
   const importXmlFromMenu = useCallback(async (source: "rekordbox" | "itunes" = "rekordbox") => {
     await importCollection(source, t, setNote, async (backend, imported) => {
       await refreshPlaylistTree(backend);
@@ -3096,6 +3114,8 @@ function AppBody() {
   // Devices join the tree as nodes so the Devices section renders through the
   // same path as every other section, and the Explorer's folders after them.
   const explorer = useExplorer();
+  // The rekordbox xml section last, as rekordbox lists it under the rest.
+  const rekordboxXml = useRekordboxXml();
   // View › Layout in Preferences decides whether All Tracks heads the
   // playlists and whether the Explorer is there at all; the rail dims a
   // section with nothing in it, so a hidden Explorer reads as empty.
@@ -3104,9 +3124,20 @@ function AppBody() {
       ...(viewPrefs.allTracks ? tree : tree.filter((node) => node.kind !== "allTracks")),
       ...deviceLibraries.nodes,
       ...(viewPrefs.explorer ? explorer.nodes : []),
+      ...rekordboxXml.nodes,
     ],
-    [tree, deviceLibraries.nodes, explorer.nodes, viewPrefs.allTracks, viewPrefs.explorer],
+    [tree, deviceLibraries.nodes, explorer.nodes, rekordboxXml.nodes, viewPrefs.allTracks, viewPrefs.explorer],
   );
+  // rekordbox xml › Choose rekordbox xml…: the file the section shows. Read only.
+  const chooseRekordboxXml = useCallback(() => {
+    void (async () => {
+      try {
+        await rekordboxXml.choose();
+      } catch (failure) {
+        refuse(failure instanceof Error ? failure.message : t("That rekordbox xml file could not be read."));
+      }
+    })();
+  }, [rekordboxXml, refuse, t]);
   // A lazy row was opened: a stick reads its libraries, a folder on disk
   // its subfolders.
   const expandNode = useCallback(
@@ -3852,6 +3883,8 @@ function AppBody() {
           onDropTracksOnDevice={exportDraggedTo}
           onImportFolderPlaylist={importExplorerFolder}
           onImportPlaylistFile={importPlaylistFilesTo}
+          onChooseRekordboxXml={chooseRekordboxXml}
+          onImportXmlPlaylist={importXmlPlaylist}
           onDropFiles={canDropCollectionFiles ? importDroppedFilesTo : undefined}
           onExport={exportPlaylist}
           exportDevices={menuDevices}

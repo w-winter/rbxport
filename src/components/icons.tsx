@@ -271,6 +271,13 @@ export const LinkIcon = (props: IconProps) => (
   </svg>
 );
 
+/** A page with its corner turned: a file, for the rekordbox xml section. */
+export const FileIcon = (props: IconProps) => (
+  <svg viewBox="0 0 12 14" aria-hidden focusable="false" {...props}>
+    <path d="M1 1h6.5L11 4.5V13H1z" fill="none" stroke="currentColor" strokeWidth="1.4"/> <path d="M7.5 1v3.5H11" fill="none" stroke="currentColor" strokeWidth="1.4"/>
+  </svg>
+);
+
 export const ListIcon = (props: IconProps) => (
   <svg viewBox="0 0 14 12" aria-hidden focusable="false" {...props}>
     <rect x="1" y="1" width="12" height="10" fill="none" stroke="currentColor" strokeWidth="1.4"/> <path d="M1 4h12M1 7.5h12M4.5 4v7" stroke="currentColor" strokeWidth="1.4"/>

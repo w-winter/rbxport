@@ -8,6 +8,7 @@
 import type { KeyDisplay, SortColumn, TreeNode, ViewSpec } from "@/ipc/types";
 import { deviceSource } from "./deviceLibrary";
 import { explorerPath } from "./explorer";
+import { rekordboxXmlSource } from "./rekordboxXml";
 import { relatedCriterionOf } from "./tree";
 
 export interface SortState {
@@ -51,6 +52,8 @@ export function specForNode(
   const order = sort ?? DEFAULT_SORT;
   // A stick's own library is read from the stick.
   const device = node ? deviceSource(node, deviceRevision) : null;
+  // A rekordbox XML browsed in the tree is read from its file.
+  const xml = node ? rekordboxXmlSource(node) : null;
   return {
     // A playlist, its parent folder, or a history session narrows the view.
     // History folders still have no members of their own; a device row is
@@ -59,7 +62,7 @@ export function specForNode(
     // folder: rekordbox shows an Explorer with nothing in it there.
     // An intelligent playlist is asked for as a playlist: the backend knows
     // which of its playlists are rules and answers with what the rule admits.
-    source: device ?? (
+    source: device ?? xml ?? (
       node?.kind === "playlist" || node?.kind === "smartPlaylist"
         ? { kind: "playlist", id: node.id }
         : node?.kind === "folder"
@@ -68,7 +71,8 @@ export function specForNode(
           ? { kind: "history", id: node.id }
           : node?.kind === "directory"
             ? { kind: "folder", path: explorerPath(node.id) ?? "" }
-            : node?.kind === "explorer"
+            : node?.kind === "explorer" || node?.kind === "rekordboxXml"
+              // The rekordbox xml heading before a file is chosen lists nothing, as the Explorer's does.
               ? { kind: "folder", path: "" }
               : node?.kind === "relatedCriterion" || node?.kind === "related"
                 ? { kind: "related", track: relatedTo ?? "", criterion: relatedCriterionOf(node.id) ?? "bpmKey" }

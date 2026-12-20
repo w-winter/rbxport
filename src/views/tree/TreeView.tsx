@@ -12,9 +12,10 @@ import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useStat
 import { TREE_ROOT, type SortItemsOrder, type TreeNode } from "@/ipc/types";
 import { isSortItemsAction, SORT_ITEMS_ORDERS } from "@/lib/sortItems";
 import styles from "./TreeView.module.css";
-import { DeviceIcon, EjectIcon, FolderIcon, HistoryIcon, ListIcon, NoteIcon, SmartListIcon } from "@/components/icons";
+import { DeviceIcon, EjectIcon, FileIcon, FolderIcon, HistoryIcon, ListIcon, NoteIcon, SmartListIcon } from "@/components/icons";
 import { ContextMenu } from "@/components/ContextMenu";
-import { deviceTreeMenu, treeMenu, type MenuTarget } from "@/lib/contextMenus";
+import { treeMenu, type MenuTarget } from "@/lib/contextMenus";
+import { DeviceTreeMenu, isDeviceMenuKind, isXmlMenuKind, XmlTreeMenu } from "./TreeMenus";
 import {
   branchIds, childrenOf, containerOf, emptySources, isHistorySession, newlyClosed, nodesForSource, sourceOf,
   subtreeIds, toggle, visibleNodes, searchTree, type TreeSearchScope, type Source,
@@ -148,17 +149,19 @@ const Row = memo(function Row({
   const historyFolder = node.kind === "history" && (branch || node.expanded !== undefined);
   const Icon =
     node.kind === "folder" || node.kind === "directory" || historyFolder ||
-    node.kind === "devicePlaylists" || node.kind === "deviceFolder"
+    node.kind === "devicePlaylists" || node.kind === "deviceFolder" || node.kind === "xmlFolder"
       ? FolderIcon
       : node.kind === "history"
         ? HistoryIcon
-        : node.kind === "allTracks" || node.kind === "deviceAllTracks"
+        : node.kind === "allTracks" || node.kind === "deviceAllTracks" || node.kind === "xmlAllTracks"
           ? NoteIcon
           : node.kind === "device" || node.kind === "deviceLibrary"
             ? DeviceIcon
             : node.kind === "smartPlaylist"
               ? SmartListIcon
-              : ListIcon;
+              : node.kind === "rekordboxXml"
+                ? FileIcon
+                : ListIcon;
   // Whether the drag is over this row right now. Only the row under the
   // pointer is marked — every playlist lighting up for the whole drag read
   // as a grid of errors — and a drag that ends elsewhere clears it.
@@ -385,12 +388,9 @@ const Row = memo(function Row({
 /** The tree kinds a right-click opens a menu over. */
 const MENU_KINDS: ReadonlySet<TreeNode["kind"]> = new Set([
   "directory", "collection", "playlist", "smartPlaylist", "folder", "devicePlaylists", "deviceFolder", "devicePlaylist",
+  "rekordboxXml", "xmlFolder", "xmlPlaylist",
 ]);
 
-/** A stick's own playlists and folders, which its menus and renames act on. */
-function isDeviceMenuKind(kind: TreeNode["kind"]): kind is "devicePlaylists" | "deviceFolder" | "devicePlaylist" {
-  return kind === "devicePlaylists" || kind === "deviceFolder" || kind === "devicePlaylist";
-}
 
 /** The measured row pitch, `--s-row-height`. */
 const TREE_ROW_H = 25;
@@ -504,6 +504,10 @@ export interface TreeViewProps {
   onDeviceDelete?: (node: TreeNode) => void;
   /** Import Playlist: a stick's playlist copied into the collection. */
   onDeviceImport?: (node: TreeNode) => void;
+  /** The rekordbox xml heading's menu: choose the file the section shows. */
+  onChooseRekordboxXml?: () => void;
+  /** Import Playlist on a folder or playlist of that file. */
+  onImportXmlPlaylist?: (node: TreeNode) => void;
   ejectingDeviceId?: string | null;
   deviceBusy?: boolean;
 }
@@ -518,7 +522,7 @@ export const TreeView = memo(function TreeView({
   onCreateSmartPlaylist, onEditSmartPlaylist, onAddArtwork, onAddToShortcut, onSortItems,
   railShortcuts, onOpenShortcut, onDeleteShortcut,
   onEjectDevice, ejectingDeviceId, deviceBusy = false,
-  onDeviceCreate, onDeviceRename, onDeviceDelete, onDeviceImport, deviceLibraryErrors,
+  onDeviceCreate, onDeviceRename, onDeviceDelete, onDeviceImport, onChooseRekordboxXml, onImportXmlPlaylist, deviceLibraryErrors,
 }: TreeViewProps) {
   const t = useTranslation();
   const { advanced: { doubleClickToEdit }, view } = usePreferences();
@@ -901,30 +905,11 @@ export const TreeView = memo(function TreeView({
       </div>
 
       {menu && isDeviceMenuKind(menu.node.kind) ? (
-        <ContextMenu
-          x={menu.x}
-          y={menu.y}
-          rows={deviceTreeMenu(menu.node.kind)}
-          label={menu.node.kind === "deviceFolder" ? "Folder" : menu.node.kind === "devicePlaylists" ? "Playlists" : "Playlist"}
-          context={{ inPlaylist: false, hasFile: false, readOnly: readOnly || deviceBusy }}
-          onChoose={(action) => {
-            switch (action) {
-              case "deviceCreatePlaylist":
-                onDeviceCreate?.(menu.node, false);
-                break;
-              case "deviceCreateFolder":
-                onDeviceCreate?.(menu.node, true);
-                break;
-              case "deviceDelete":
-                onDeviceDelete?.(menu.node);
-                break;
-              case "deviceImportPlaylist":
-                runCommand("importPlaylist", { scope: side, subject: menu.node.id });
-                break;
-            }
-          }}
-          onClose={() => setMenu(null)}
-        />
+        <DeviceTreeMenu at={menu} node={menu.node} kind={menu.node.kind} side={side} readOnly={readOnly || deviceBusy}
+          onCreate={onDeviceCreate} onDelete={onDeviceDelete} onClose={() => setMenu(null)} />
+      ) : menu && isXmlMenuKind(menu.node.kind) ? (
+        <XmlTreeMenu at={menu} node={menu.node} kind={menu.node.kind} readOnly={readOnly}
+          onChoose={onChooseRekordboxXml} onImport={onImportXmlPlaylist} onClose={() => setMenu(null)} />
       ) : menu ? (
         <ContextMenu
           x={menu.x}

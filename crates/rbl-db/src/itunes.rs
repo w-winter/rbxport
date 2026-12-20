@@ -98,7 +98,7 @@ pub fn parse(text: &str) -> Option<XmlLibrary> {
             path: if location.is_empty() { None } else { file_path(&location) },
             rating: stars_of_hundred(rating),
             comment: track.text("Comments"),
-            cues: Vec::new(),
+            ..XmlTrack::default()
         });
     }
 

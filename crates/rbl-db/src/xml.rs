@@ -55,7 +55,7 @@ pub struct XmlCue {
 }
 
 /// One `TRACK` of the collection.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct XmlTrack {
     pub id: String,
     pub title: String,
@@ -66,6 +66,18 @@ pub struct XmlTrack {
     pub rating: u8,
     pub comment: String,
     pub cues: Vec<XmlCue>,
+    /// What the tree's view of the file shows beside the title and artist;
+    /// the import reads the file's own tags instead.
+    pub album: String,
+    pub genre: String,
+    pub label: String,
+    /// `Tonality`.
+    pub key: String,
+    /// `AverageBpm` x100.
+    pub bpm_x100: u32,
+    /// `TotalTime`, in seconds.
+    pub duration_sec: u32,
+    pub date_added: String,
 }
 
 /// One `NODE` of the playlist tree, flattened with its depth.
@@ -113,6 +125,13 @@ impl XmlLibrary {
                             rating: stars(&attribute(&attributes, "Rating")),
                             comment: attribute(&attributes, "Comments"),
                             cues: Vec::new(),
+                            album: attribute(&attributes, "Album"),
+                            genre: attribute(&attributes, "Genre"),
+                            label: attribute(&attributes, "Label"),
+                            key: attribute(&attributes, "Tonality"),
+                            bpm_x100: bpm_x100(&attribute(&attributes, "AverageBpm")),
+                            duration_sec: attribute(&attributes, "TotalTime").trim().parse().unwrap_or(0),
+                            date_added: attribute(&attributes, "DateAdded"),
                         };
                         if closed {
                             library.tracks.push(parsed);
@@ -468,6 +487,13 @@ fn add_cues(writer: &mut Writer, content: &str, cues: &[XmlCue]) -> Result<usize
     Ok(added)
 }
 
+/// An `AverageBpm` such as "128.00" in hundredths; 0 where it is not a tempo.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to u32's range first")]
+fn bpm_x100(text: &str) -> u32 {
+    text.trim().parse::<f64>().ok().filter(|bpm| bpm.is_finite() && *bpm > 0.0)
+        .map_or(0, |bpm| (bpm * 100.0).round().min(f64::from(u32::MAX)) as u32)
+}
+
 #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss, reason = "clamped to u32's range first")]
 fn millis(secs: f64) -> u32 {
     (secs * 1000.0).round().clamp(0.0, f64::from(u32::MAX)) as u32
@@ -549,15 +575,7 @@ mod tests {
 
     #[test]
     fn subset_keeps_the_folders_above_a_playlist_and_only_its_tracks() {
-        let track = |id: &str| XmlTrack {
-            id: id.to_owned(),
-            title: id.to_owned(),
-            artist: String::new(),
-            path: None,
-            rating: 0,
-            comment: String::new(),
-            cues: Vec::new(),
-        };
+        let track = |id: &str| XmlTrack { id: id.to_owned(), title: id.to_owned(), ..XmlTrack::default() };
         let node = |name: &str, folder: bool, depth: usize, track_ids: &[&str]| XmlNode {
             name: name.to_owned(),
             folder,

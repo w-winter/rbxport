@@ -732,11 +732,11 @@ test("the column layout survives a reload", async ({ page }) => {
 test("the source rail switches which part of the library the tree shows", async ({ page }) => {
   await page.goto("/");
   const rail = page.getByRole("tablist", { name: "Library sources" });
-  // Five: Playlists, Explorer, Devices, Histories, Tag List.
+  // Six: Playlists, Explorer, Devices, Histories, Tag List, rekordbox xml.
   // No Collection — All Tracks is at the top of the tree and always in
   // sight, so a button that scrolls to it is a shortcut to where you already
   // are.
-  await expect(rail.getByRole("tab")).toHaveCount(5);
+  await expect(rail.getByRole("tab")).toHaveText(["Playlists", "Explorer", "Devices", "Histories", "Tag List", "rekordbox xml"]);
   await expect(rail.getByRole("tab", { name: "Collection" })).toHaveCount(0);
 
   // A filter, as rekordbox's is: the tree shows the lit section and nothing

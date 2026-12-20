@@ -13,7 +13,7 @@ import type {
   Diagnostics, Duplicates, LogPage, GridState, Limiter, PreferencesRequest, SmartRule, SyncDeviceReport, SyncProgress, UpdateCheck,
   UpdateProgress, UpdateReady, XmlImportReport,
   ExportProgress, ExportReport, ExplorerChildren, ExplorerRoot, FilterValues, FolderPlaylistReport, Phrase, ImportReport,
-  DatabaseDrive, EditHistoryState, ItunesLibrary, LibraryProblem, LibrarySummary, LinkPeerSeen, Meters,
+  DatabaseDrive, EditHistoryState, ItunesLibrary, RekordboxXmlFile, LibraryProblem, LibrarySummary, LinkPeerSeen, Meters,
   LinkStatus, MissingExportFile, MissingTrack, MissingTracks, PreviewState, UnanalysedTracks, ReferenceStickSettings, RelocateProgress, RelocateReport, RowDto, ScriptRequest, Tick,
   TreeNode, ViewHandle,
   MappedPathWritePlan, MappedPathWriteReport, PathMappingPreview, PathMappingsState, PathRoot, PathRule,
@@ -457,6 +457,20 @@ async function realBackend(): Promise<Backend> {
     },
     importItunesSelected: (path, ids, confirmReplace) =>
       importReplacing("import_itunes_selected", { path, ids: [...ids] }, confirmReplace),
+    chooseRekordboxXml: async () => {
+      const { open } = await import("@tauri-apps/plugin-dialog");
+      const picked = await open({
+        multiple: false,
+        directory: false,
+        title: "Choose a rekordbox xml file",
+        filters: [{ name: "rekordbox XML", extensions: ["xml"] }],
+      });
+      // One file, as asked for; nothing when the dialog was cancelled.
+      if (picked === null || Array.isArray(picked)) return null;
+      return invoke<RekordboxXmlFile>("rekordbox_xml_at", { path: picked });
+    },
+    importXmlSelected: (path, ids, confirmReplace) =>
+      importReplacing("import_xml_selected", { path, ids: [...ids] }, confirmReplace),
     exportXml: async () => {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const picked = await save({

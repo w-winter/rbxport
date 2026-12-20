@@ -9,6 +9,7 @@
  */
 import { TREE_ROOT, type RelatedCriterion, type TreeNode } from "@/ipc/types";
 import { isDeviceLibraryKind } from "./deviceLibrary";
+import { REKORDBOX_XML_ID } from "./rekordboxXml";
 
 /**
  * Where a new playlist made from `node`'s menu goes: the folder itself, or
@@ -241,7 +242,7 @@ export function toggle(collapsed: ReadonlySet<string>, id: string): Set<string> 
  * sight, so a button whose whole job is to scroll to the first row is a
  * shortcut to where you already are.
  */
-export type Source = "playlists" | "related" | "histories" | "tagList" | "explorer" | "devices";
+export type Source = "playlists" | "related" | "histories" | "tagList" | "explorer" | "devices" | "rekordboxXml";
 
 /**
  * The Related Tracks section: rekordbox's three criteria under a heading,
@@ -315,7 +316,10 @@ export function nodesForSource(nodes: readonly TreeNode[], source: Source): Tree
       // The heading first, as with histories: jumping there lands on the
       // section, which rekordbox opens as an empty Explorer. A note is the
       // Explorer's own — a folder cut short says how many were left out.
-      return nodes.filter((n) => n.kind === "explorer" || n.kind === "directory" || n.kind === "note");
+      return nodes.filter((n) => (n.kind === "explorer" || n.kind === "directory" || n.kind === "note") && !isRekordboxXmlNode(n));
+    case "rekordboxXml":
+      // The heading, then the chosen file's tree, or its line saying none is.
+      return nodes.filter(isRekordboxXmlNode);
     case "playlists":
       // All Tracks belongs here: rekordbox shows it above the playlists and
       // in no other section.
@@ -328,6 +332,12 @@ export function nodesForSource(nodes: readonly TreeNode[], source: Source): Tree
           n.kind === "smartPlaylist",
       );
   }
+}
+
+/** A node of the rekordbox xml section: its heading, the chosen file's folders and playlists, or its line saying none is chosen. */
+function isRekordboxXmlNode(node: TreeNode): boolean {
+  return node.kind === "rekordboxXml" || node.kind === "xmlAllTracks" || node.kind === "xmlFolder" || node.kind === "xmlPlaylist"
+    || node.id === `${REKORDBOX_XML_ID}:none`;
 }
 
 /** Sources with nothing under them, so the rail can dim rather than hide them. */
@@ -367,6 +377,11 @@ export function sourceOf(nodes: readonly TreeNode[], selectedId: string | null):
       return "related";
     case "tagList":
       return "tagList";
+    case "rekordboxXml":
+    case "xmlAllTracks":
+    case "xmlFolder":
+    case "xmlPlaylist":
+      return "rekordboxXml";
     default:
       return "playlists";
   }

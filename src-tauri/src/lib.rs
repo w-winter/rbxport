@@ -38,6 +38,7 @@ mod file_journal;
 mod new_library;
 mod diagnostics;
 mod explorer;
+mod xml_view;
 mod device_library;
 mod link;
 mod rx3_link;
@@ -766,6 +767,8 @@ pub fn run() {
             commands::itunes_default_library,
             commands::itunes_library_at,
             commands::import_itunes_selected,
+            commands::rekordbox_xml_at,
+            commands::import_xml_selected,
             commands::export_xml,
             commands::list_backups,
             commands::backup_directory,
