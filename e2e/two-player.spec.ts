@@ -195,7 +195,7 @@ test("each deck reads Q, MT, CUE and PLAY down one column, then the BPM circle, 
   }
 });
 
-test("a vertical drag on the BPM circle moves the tempo through its range, down faster, with no fader", async ({ page }) => {
+test("a vertical drag on the BPM circle moves the tempo through its range, up faster, with no fader", async ({ page }) => {
   const { a } = await twoPlayer(page);
   const circle = a.getByRole("group", { name: "Tempo", exact: true });
   const percent = circle.getByTestId("player-tempo-percent");
@@ -212,14 +212,14 @@ test("a vertical drag on the BPM circle moves the tempo through its range, down 
   };
 
   // 120pt covers the range end to end, so a quarter of that is half of ±6.
-  await drag(30);
+  await drag(-30);
   await expect(percent).toHaveText("+3.00%");
-  await drag(-60);
+  await drag(60);
   await expect(percent).toHaveText("-3.00%");
-  // A wider range moves further for the same drag.
+  // A wider range moves further for the same drag: -3% is -0.3 of ±10.
   await circle.getByRole("button", { name: "Tempo range" }).click();
   await expect(circle.getByRole("button", { name: "Tempo range" })).toHaveText("±10");
-  await drag(30);
+  await drag(-30);
   await expect(percent).toHaveText("+2.00%");
 });
 

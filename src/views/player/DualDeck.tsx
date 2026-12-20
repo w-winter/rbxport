@@ -426,8 +426,9 @@ export interface JogDisplayProps {
 /**
  * The BPM circle, after rekordbox's jog display: the playing BPM over the
  * tempo % and the range, inside a ring whose red marker turns with the
- * track. A vertical drag on it moves the tempo through the range, down
- * faster as on a CDJ, without showing a fader.
+ * track. A vertical drag on it moves the tempo through the range without
+ * showing a fader: up raises the BPM, as the number it moves reads, rather
+ * than the other way round as a CDJ's tempo fader does.
  *
  * The pointer is captured only once a press has moved past
  * `JOG_DRAG_START_PX`, so a double click still reaches the BPM and the %.
@@ -459,7 +460,7 @@ export function JogDisplay({ bpm, percent, tempo, range, onRange, playing, marke
           if (Math.abs(travel) < JOG_DRAG_START_PX) return;
           event.currentTarget.setPointerCapture(event.pointerId);
         }
-        onDrag(faderToTempo(held.at + (travel / JOG_DRAG_TRAVEL_PX) * 2, range));
+        onDrag(faderToTempo(held.at - (travel / JOG_DRAG_TRAVEL_PX) * 2, range));
       }}
       onPointerUp={() => { press.current = null; }}
       onPointerCancel={() => { press.current = null; }}
