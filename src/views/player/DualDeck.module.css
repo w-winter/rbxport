@@ -40,7 +40,17 @@
   text-overflow: ellipsis;
 }
 
+/* The artist, then the BPM and the times at the line's end. */
+.subline {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-player-dual-time-gap);
+  min-width: 0;
+}
+
 .artist {
+  flex: 1;
+  min-width: 0;
   font-size: var(--f-size-sm);
   line-height: 14px;
   color: var(--c-simple-dim);
@@ -49,12 +59,12 @@
   text-overflow: ellipsis;
 }
 
-/* The times down the left of two rows; KEY SYNC and BEAT SYNC over the key
-   shift and MASTER, placed in order by the grid. */
+/* KEY SYNC and BEAT SYNC over the key shift and MASTER, placed in order by
+   the grid. */
 .right {
   display: grid;
   /* The key shift takes what it needs under KEY SYNC. */
-  grid-template-columns: auto minmax(var(--s-player-dual-sync-w), max-content) var(--s-player-dual-sync-w);
+  grid-template-columns: minmax(var(--s-player-dual-sync-w), max-content) var(--s-player-dual-sync-w);
   grid-template-rows: var(--s-player-dual-sync-h) var(--s-player-dual-sync-h);
   column-gap: var(--s-player-dual-ctrl-gap);
   row-gap: var(--s-player-dual-sync-row-gap);
@@ -63,12 +73,10 @@
 }
 
 .readouts {
-  grid-row: 1 / 3;
-  grid-column: 1;
+  flex: none;
   display: flex;
-  align-items: center;
+  align-items: baseline;
   gap: var(--s-player-dual-time-gap);
-  margin-right: var(--s-player-dual-readout-gap);
   font-size: var(--f-size-dual-readout);
   font-variant-numeric: tabular-nums;
   color: var(--c-text);
@@ -109,8 +117,8 @@
 
 /* ------------------------------------------------------- control area */
 
-/* Deck 1 reads pads, loop, CUE/PLAY, jog, Q/MT, tempo; deck 2 reads CUE/PLAY,
-   jog, Q/MT, tempo, loop, pads. The pad panel takes what the rest leave. */
+/* Deck 1 reads pads, loop, CUE/PLAY, Q/MT, tempo; deck 2 reads CUE/PLAY, Q/MT,
+   tempo, loop, pads. The pad panel takes what the rest leave. */
 .controlArea {
   display: grid;
   grid-template-rows: minmax(0, 1fr);
@@ -121,20 +129,20 @@
   background: var(--c-panel);
 }
 .controlArea[data-deck="a"] {
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
-  grid-template-areas: "pads loop transport jog buttons";
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  grid-template-areas: "pads loop transport buttons";
 }
 .controlArea[data-deck="a"][data-tempo] {
-  grid-template-columns: minmax(0, 1fr) auto auto auto auto var(--s-player-tempo-w);
-  grid-template-areas: "pads loop transport jog buttons tempo";
+  grid-template-columns: minmax(0, 1fr) auto auto auto var(--s-player-tempo-w);
+  grid-template-areas: "pads loop transport buttons tempo";
 }
 .controlArea[data-deck="b"] {
-  grid-template-columns: auto auto auto auto minmax(0, 1fr);
-  grid-template-areas: "transport jog buttons loop pads";
+  grid-template-columns: auto auto auto minmax(0, 1fr);
+  grid-template-areas: "transport buttons loop pads";
 }
 .controlArea[data-deck="b"][data-tempo] {
-  grid-template-columns: auto auto auto var(--s-player-tempo-w) auto minmax(0, 1fr);
-  grid-template-areas: "transport jog buttons tempo loop pads";
+  grid-template-columns: auto auto var(--s-player-tempo-w) auto minmax(0, 1fr);
+  grid-template-areas: "transport buttons tempo loop pads";
 }
 
 /* Clipped, so a pad squeezed past its content never paints over the loop
@@ -149,7 +157,6 @@
   justify-content: center;
   gap: var(--s-dual-control-gap);
 }
-.jogArea { grid-area: jog; display: grid; place-items: center; }
 .buttonArea {
   grid-area: buttons;
   display: flex;
@@ -230,48 +237,6 @@
 .loopCluster .pair > * { flex: 1; width: auto; }
 .jump { margin-top: var(--s-dual-cluster-gap); }
 .loopCluster .jumpSize > * { width: 100%; margin: 0; }
-
-/* ----------------------------------------------------------- the jog */
-
-.jog {
-  position: relative;
-  width: var(--s-dual-jog);
-  height: var(--s-dual-jog);
-  box-sizing: border-box;
-  border: 3px solid var(--c-raised);
-  border-radius: 50%;
-  background: var(--c-black);
-}
-.jog[data-playing] { border-color: var(--c-pad-active); }
-/* The marker rides the ring: the frame loop turns this box about the ring's
-   centre, and the dot sits on its top edge. */
-.jogTurn {
-  position: absolute;
-  inset: -3px;
-}
-.jogDot {
-  position: absolute;
-  top: 0;
-  left: 50%;
-  width: 6px;
-  height: 6px;
-  margin-left: -3px;
-  border-radius: 50%;
-  background: var(--c-downbeat);
-}
-.jogFace {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  font-size: var(--f-size-dual-readout);
-  font-variant-numeric: tabular-nums;
-  color: var(--c-text);
-}
-.jogTempo { font-size: var(--f-size-xs); color: var(--c-simple-dim); }
 
 /* ------------------------------------------------------------ pad panel */
 
@@ -398,6 +363,5 @@
   .loopCluster { width: var(--s-dual-cluster-w-narrow); }
   .chip,
   .icon { width: var(--s-dual-chip-w-narrow); }
-  .jog { width: var(--s-dual-jog-narrow); height: var(--s-dual-jog-narrow); }
   .padTab { font-size: var(--f-size-xs); }
 }

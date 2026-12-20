@@ -123,7 +123,7 @@ import { jumpHead } from "./beatJump";
 import { JumpButton } from "./JumpButton";
 import { DeckInfo } from "./DeckInfo";
 import {
-  DualControlArea, DualDeckButtons, DualHead, DualHotCuePads, DualLoopCluster, DualPadPanel, JOG_DEGREES_PER_SECOND, JogRing,
+  DualControlArea, DualDeckButtons, DualHead, DualHotCuePads, DualLoopCluster, DualPadPanel,
   type PadView,
 } from "./DualDeck";
 import { READ_ONLY_REASON, useMemoryCues } from "./useMemoryCues";
@@ -1160,8 +1160,6 @@ export const Player = memo(function Player({
   /** The anchor the layer is actually showing, so the slide never leads it. */
   const drawn = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
-  /** The 2 PLAYER jog ring's marker, turned by the frame loop. */
-  const jogMarker = useRef<HTMLSpanElement>(null);
 
   // Bumped when the track's analysis is rewritten — a phrase edit, or a
   // re-analysis — so the strip is read again.
@@ -1259,7 +1257,6 @@ export const Player = memo(function Player({
         overviewHead.current.style.transform = `translateX(${simple ? ox : snapOffset(ox, ratio)}px)`;
       }
       if (scrubFill.current) scrubFill.current.style.transform = `scaleX(${Math.max(0, at)})`;
-      if (jogMarker.current) jogMarker.current.style.rotate = `${(seconds * JOG_DEGREES_PER_SECOND) % 360}deg`;
       // The detail head does not move at all: the layer under it does, by a
       // transform on the compositor rather than a redraw. Redrawing the canvas
       // from React state stepped it at the tick rate — ten times a second,
@@ -2947,6 +2944,7 @@ export const Player = memo(function Player({
             positionSource={playback}
             total={total}
             sleeve={sleeve}
+            bpm={<BpmReadout bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />}
             keyControl={<KeyShift musicalKey={track ? formatKey(track.key, viewPrefs.keyDisplay) : ""}
               shift={playback.keyShift} disabled={playback.idle || !playback.shiftsKey} onChange={playback.setKeyShift} />}
             onBeatSync={beatSync}
@@ -3035,12 +3033,6 @@ export const Player = memo(function Player({
             pads={<DualPadPanel view={padView} onView={choosePadView}>{padContent}</DualPadPanel>}
             loop={<DualLoopCluster loop={dualLoop} jumps={jumpButtons} jumpSize={beatSize} />}
             transport={<>{cueButton}{playButton}</>}
-            jog={<JogRing
-              bpm={<BpmReadout bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />}
-              tempo={playback.tempo}
-              playing={playback.playing}
-              marker={jogMarker}
-            />}
             buttons={<DualDeckButtons
               quantize={quantize}
               onQuantize={runQuantize}

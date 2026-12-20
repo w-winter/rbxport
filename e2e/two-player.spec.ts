@@ -3,9 +3,8 @@
  * detail waveforms across the top, deck A's over deck B's, with one zoom
  * cluster at their left; under them deck A, the mixer and deck B side by
  * side, a CDJ, a mixer and a CDJ. Each deck is a title row, its overview and
- * phrase bar, and a control area that reads CUE/PLAY, the jog ring and Q/MT
- * like a CDJ, with the loop controls and the pad panel on the deck's outer
- * side.
+ * phrase bar, and a control area that reads CUE/PLAY then Q/MT like a CDJ,
+ * with the loop controls and the pad panel on the deck's outer side.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -138,27 +137,26 @@ test("the waveforms run across the top, and the decks sit either side of the mix
   }
 });
 
-test("each deck reads CUE/PLAY, jog and Q/MT like a CDJ, with its loop and pads on its outer side", async ({ page }) => {
+test("each deck reads CUE/PLAY then Q/MT like a CDJ, with its loop and pads on its outer side", async ({ page }) => {
   const { a, b } = await twoPlayer(page, "?writable=1");
   const x = async (deck: Locator, name: string) => (await box(deck.getByRole("button", { name, exact: true }))).x;
   const xOf = async (deck: Locator) => ({
     pads: (await box(deck.getByRole("tablist", { name: "Pad panel" }))).x,
     loop: (await box(deck.getByRole("group", { name: "Beat loop length" }))).x,
     cue: await x(deck, "Cue"),
-    jog: (await box(deck.getByTestId("player-bpm"))).x,
     q: await x(deck, "Quantize"),
   });
   const one = await xOf(a);
-  expect([one.pads, one.loop, one.cue, one.jog, one.q]).toEqual([...[one.pads, one.loop, one.cue, one.jog, one.q]].sort((p, q) => p - q));
+  expect([one.pads, one.loop, one.cue, one.q]).toEqual([...[one.pads, one.loop, one.cue, one.q]].sort((p, q) => p - q));
   const two = await xOf(b);
-  expect([two.cue, two.jog, two.q, two.loop, two.pads]).toEqual([...[two.cue, two.jog, two.q, two.loop, two.pads]].sort((p, q) => p - q));
+  expect([two.cue, two.q, two.loop, two.pads]).toEqual([...[two.cue, two.q, two.loop, two.pads]].sort((p, q) => p - q));
 
   for (const deck of [a, b]) {
-    // CUE over PLAY; the BPM and the tempo in the jog ring.
+    // CUE over PLAY; the BPM in the title row.
     expect((await box(deck.getByRole("button", { name: "Cue", exact: true }))).y)
       .toBeLessThan((await box(deck.getByRole("button", { name: /^(Play|Pause)$/ }))).y);
-    await expect(deck.getByTestId("player-bpm")).toHaveText(/^\d+\.\d\d$/);
-    await expect(deck.getByTestId("player-tempo-percent")).toHaveText("0.00%");
+    const bpm = deck.getByTestId("player-head-row").getByTestId("player-bpm");
+    await expect(bpm).toHaveText(/^\d+\.\d\d$/);
     await expect(deck.getByRole("button", { name: "Master tempo" })).toBeVisible();
 
     // The pads: A to D down the first column, E to H down the second.
@@ -186,14 +184,6 @@ test("each deck reads CUE/PLAY, jog and Q/MT like a CDJ, with its loop and pads 
   }
 });
 
-test("the jog ring's marker turns while the deck plays", async ({ page }) => {
-  const { a } = await twoPlayer(page);
-  const angle = () => a.locator("[class*='jogTurn']").evaluate((el) => el.style.rotate);
-  const before = await angle();
-  await a.getByRole("button", { name: "Play", exact: true }).click();
-  await expect.poll(angle).not.toBe(before);
-});
-
 test("Display Tempo slider gives each deck a column right of Q, and covers nothing", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("rbl.preferences", JSON.stringify({ view: { tempoSlider: true } })));
   const { a, b } = await twoPlayer(page);
@@ -210,6 +200,8 @@ test("Display Tempo slider gives each deck a column right of Q, and covers nothi
     }
     // The slider's own MASTER TEMPO stands in for the column's MT.
     await expect(deck.getByRole("button", { name: "Master tempo" })).toHaveCount(1);
+    // The pads keep room for a cue's name even with the slider showing.
+    expect((await box(deck.getByRole("button", { name: "Hot cue A", exact: true }))).width).toBeGreaterThanOrEqual(100);
   }
   // Deck A's column is its last, beside the mixer.
   const sliderA = await box(a.getByRole("complementary", { name: "Tempo slider" }));

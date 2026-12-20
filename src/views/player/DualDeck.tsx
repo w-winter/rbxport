@@ -5,15 +5,15 @@
  * mixer and a CDJ side by side: both detail waveforms run the window's width
  * above the decks (the shell draws that band), and under it each deck is a
  * title row, its overview and phrase bar, and a control area. The control
- * area reads CUE and PLAY, the jog ring, then Q and MT, the way a CDJ does on
- * both decks, with the loop controls and the pad panel on the deck's outer
- * side: deck 1's on its left, deck 2's on its right.
+ * area reads CUE and PLAY, then Q and MT, the way a CDJ does on both decks,
+ * with the loop controls and the pad panel on the deck's outer side: deck 1's
+ * on its left, deck 2's on its right.
  *
  * `Player` still owns the deck: the engine, the cues, the frame loop and the
  * keys. These are the pieces it draws when it is told `dual`, given the values
  * and the controls it already holds.
  */
-import { memo, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
+import { memo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 
 import type { Cue, DeckId, RowDto } from "@/ipc/types";
 import { LoopInIcon, LoopOutIcon, MagnifierMinusIcon, MagnifierPlusIcon } from "@/components/icons";
@@ -30,6 +30,8 @@ export interface DualHeadProps {
   total: number;
   /** The sleeve button, which `Player` builds because it owns load and eject. */
   sleeve: ReactNode;
+  /** The BPM, edited by a double click: `BpmReadout`. */
+  bpm: ReactNode;
   keyControl: ReactNode;
   /**
    * BEAT SYNC: pull this deck to the master. The master's own can be lit as
@@ -43,12 +45,14 @@ export interface DualHeadProps {
 }
 
 /**
- * The title row: the deck's number, the sleeve, title over artist, and at the
- * right two rows of controls, KEY SYNC and BEAT SYNC over the key shift and
- * MASTER, with the times beside them. The BPM is the jog ring's.
+ * The title row: the deck's number, the sleeve, the title over the artist,
+ * the BPM and the times, and at the right two rows of controls, KEY SYNC and
+ * BEAT SYNC over the key shift and MASTER. As in rekordbox, the title has its
+ * line to itself and the readouts share the artist's, so a narrow deck cuts
+ * the artist short before the title.
  */
 export const DualHead = memo(function DualHead({
-  deck, track, positionSource, total, sleeve, keyControl, onBeatSync, synced, isMaster, onMaster,
+  deck, track, positionSource, total, sleeve, bpm, keyControl, onBeatSync, synced, isMaster, onMaster,
 }: DualHeadProps) {
   const tip = useTooltip();
   return (
@@ -59,14 +63,19 @@ export const DualHead = memo(function DualHead({
         <span className={styles.title} data-testid="player-title">
           {track ? track.title : ""}
         </span>
-        <span className={styles.artist} data-testid="player-artist">
-          {track ? track.artist : ""}
-        </span>
+        <div className={styles.subline}>
+          <span className={styles.artist} data-testid="player-artist">
+            {track ? track.artist : ""}
+          </span>
+          {track ? (
+            <div className={styles.readouts}>
+              {bpm}
+              <TimeReadouts source={positionSource} total={total} classes={styles} />
+            </div>
+          ) : null}
+        </div>
       </div>
       <div className={styles.right}>
-        <div className={styles.readouts}>
-          {track ? <TimeReadouts source={positionSource} total={total} classes={styles} /> : null}
-        </div>
         {/* KEY SYNC shifts the key to the master's — "Enable/Disable Key
             Sync." in german.lang. It is drawn and inert, with the reason. */}
         <button
@@ -121,15 +130,13 @@ export interface DualControlAreaProps {
   loop: ReactNode;
   /** CUE over PLAY. */
   transport: ReactNode;
-  /** `JogRing`. */
-  jog: ReactNode;
   /** Q and MT. */
   buttons: ReactNode;
   /** The tempo slider, while Display Tempo slider is on; null takes its column away. */
   tempo: ReactNode | null;
 }
 
-export function DualControlArea({ deck, pads, loop, transport, jog, buttons, tempo }: DualControlAreaProps) {
+export function DualControlArea({ deck, pads, loop, transport, buttons, tempo }: DualControlAreaProps) {
   return (
     <div
       className={styles.controlArea}
@@ -142,7 +149,6 @@ export function DualControlArea({ deck, pads, loop, transport, jog, buttons, tem
       <div className={styles.transportArea} role="group" aria-label={deck === "b" ? "Deck B transport" : "Deck A transport"}>
         {transport}
       </div>
-      <div className={styles.jogArea}>{jog}</div>
       <div className={styles.buttonArea}>{buttons}</div>
       {tempo === null ? null : <div className={styles.tempoArea}>{tempo}</div>}
     </div>
@@ -346,7 +352,7 @@ function PadClear({ letter, onClear }: { letter: string; onClear: () => void }) 
 }
 
 /**
- * Q and MT, right of the jog ring. `masterTempo` is null while the tempo
+ * Q and MT, right of CUE and PLAY. `masterTempo` is null while the tempo
  * slider is showing, which carries its own MASTER TEMPO beside this column.
  */
 export function DualDeckButtons({ quantize, onQuantize, masterTempo }: {
@@ -506,41 +512,6 @@ export const DualLoopCluster = memo(function DualLoopCluster({ loop, jumps, jump
     </div>
   );
 });
-
-/** How far a CDJ's platter turns in a second at 33⅓ rpm: one turn every 1.8 s. */
-export const JOG_DEGREES_PER_SECOND = 200;
-
-/** The tempo as the ring prints it: "0.00%", or signed to the hundredth of a percent. */
-function tempoPercent(tempo: number): string {
-  const hundredths = Math.round((tempo - 1) * 10_000);
-  if (hundredths === 0) return "0.00%";
-  return `${hundredths > 0 ? "+" : "-"}${(Math.abs(hundredths) / 100).toFixed(2)}%`;
-}
-
-/**
- * The jog ring: the BPM at its centre with the tempo under it, and a marker
- * that turns with the track's position, as a CDJ's platter does. It shows,
- * and does not take input; the BPM in it is still edited by a double click.
- * `marker` is the element the frame loop turns.
- */
-export function JogRing({ bpm, tempo, playing, marker }: {
-  bpm: ReactNode;
-  tempo: number;
-  playing: boolean;
-  marker: Ref<HTMLSpanElement>;
-}) {
-  return (
-    <div className={styles.jog} data-playing={playing || undefined}>
-      <span ref={marker} className={styles.jogTurn} aria-hidden>
-        <span className={styles.jogDot} />
-      </span>
-      <div className={styles.jogFace}>
-        {bpm}
-        <span className={styles.jogTempo} data-testid="player-tempo-percent">{tempoPercent(tempo)}</span>
-      </div>
-    </div>
-  );
-}
 
 /**
  * The zoom cluster the pair shares: + over RST over −, at the left of the
