@@ -1371,8 +1371,6 @@ export const Player = memo(function Player({
     publishSync?.(() => syncState.current());
   }, [publishSync]);
 
-  /** BEAT SYNC lit and Q on: the deck must stay on the master's beat. */
-  const phaseLocked = synced && quantize;
   /**
    * BEAT SYNC lit, matching beats rather than only the BPM: a track loaded
    * while PLAY is engaged goes onto the master's beat, Q on or off, as in
@@ -1381,6 +1379,11 @@ export const Player = memo(function Player({
    * starts on the beat in either sync type: see `togglePlay`.
    */
   const beatSynced = synced && advancedPrefs.syncType !== "bpm";
+  /**
+   * Synced in BEAT SYNC, with Q on: the deck must stay on the master's beat.
+   * BPM SYNC matches the tempo alone, so it leaves the beat where the DJ puts it.
+   */
+  const phaseLocked = beatSynced && quantize;
   /**
    * Where a move on a locked, playing deck lands: on the master's beat, by
    * `inPhaseAt`. A master that is stopped has no beat to keep, so the move

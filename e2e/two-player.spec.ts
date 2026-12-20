@@ -760,6 +760,24 @@ test("PLAY on a BPM SYNC deck with Q on starts on the master's beat", async ({ p
   expect(await offBeat()).toBeLessThan(ON_BEAT);
 });
 
+test("BPM SYNC with Q on matches the tempo and leaves the beat alone: a jump off the master's beat stays off it", async ({ page }) => {
+  const { play, offBeat } = await syncedPair(page, { quantize: true, syncType: "bpm" });
+  await play.first().click();
+  await page.waitForTimeout(700);
+  await play.last().click();
+  await expect.poll(offBeat, { timeout: 3000 }).toBeLessThan(ON_BEAT);
+  // Eight FINE jumps on B take it 80 ms off A's beat. BEAT SYNC with Q on
+  // lands each jump back on the master's beat; BPM SYNC has no lock, so B
+  // stays where the jumps put it.
+  const sizes = page.getByRole("button", { name: "Beat jump size" });
+  await sizes.last().click();
+  await page.getByRole("menu", { name: "Beat jump size" }).getByRole("menuitemradio", { name: "Fine" }).click();
+  const forward = page.getByRole("button", { name: "Beat jump forward" });
+  for (let n = 0; n < 8; n++) await forward.last().click();
+  await page.waitForTimeout(1500);
+  expect(await offBeat()).toBeGreaterThan(2 * ON_BEAT);
+});
+
 test("PLAY on a BPM SYNC deck with Q off starts on the master's beat", async ({ page }) => {
   await startsOnBeat(page, await syncedPair(page, { syncType: "bpm" }));
 });
