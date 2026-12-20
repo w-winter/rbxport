@@ -195,6 +195,38 @@ test("each deck reads Q, MT, CUE and PLAY down one column, then the BPM circle, 
   }
 });
 
+test("GRID lays the grid editor out six across and three down, all of it inside the pad panel", async ({ page }) => {
+  const rows: readonly (readonly (string | RegExp)[])[] = [
+    ["Mark the downbeat here", "Set the 1st bar here", "Shift the grid earlier", "Shift the grid later", "Adjust all beats", "Adjust beats from here"],
+    ["Grid BPM", "Tap the tempo", "Slow the grid", "Speed the grid up", "Double the tempo", "Halve the tempo"],
+    ["Undo the last grid edit", "Redo the last grid edit", "Toggle metronome", /^Metronome volume/, "Lock the grid"],
+  ];
+  // The window's usual width, and its narrowest.
+  for (const width of [1280, 1100]) {
+    await page.setViewportSize({ width, height: 800 });
+    const { a } = await twoPlayer(page);
+    const tabs = a.getByRole("tablist", { name: "Pad panel" });
+    await tabs.getByRole("tab", { name: "GRID" }).click();
+    const panel = await box(tabs);
+    const editor = a.getByRole("region", { name: "Beat grid" });
+    // `exact` holds for the names and is moot for the metronome's pattern.
+    const placed = await Promise.all(rows.map((row) => Promise.all(row.map((name) => box(editor.getByLabel(name, { exact: true }))))));
+    placed.forEach((row, at) => {
+      for (const [column, control] of row.entries()) {
+        // Nothing past the panel's edge or under its tabs, where it would be cut off.
+        expect(control.x).toBeGreaterThanOrEqual(panel.x - 0.5);
+        expect(right(control)).toBeLessThanOrEqual(right(panel) + 0.5);
+        expect(bottom(control)).toBeLessThanOrEqual(panel.y);
+        // One row, its columns in order and under the top row's.
+        expect(control.y).toBeCloseTo(row[0]?.y ?? 0, 0);
+        expect(control.x).toBeCloseTo(placed[0]?.[column]?.x ?? 0, 0);
+        if (column > 0) expect(control.x).toBeGreaterThan(row[column - 1]?.x ?? 0);
+      }
+      if (at > 0) expect(row[0]?.y ?? 0).toBeGreaterThan(bottom(placed[at - 1]?.[0] ?? panel));
+    });
+  }
+});
+
 test("a vertical drag on the BPM circle moves the tempo through its range, up faster, with no fader", async ({ page }) => {
   const { a } = await twoPlayer(page);
   const circle = a.getByRole("group", { name: "Tempo", exact: true });

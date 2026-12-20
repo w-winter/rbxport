@@ -349,7 +349,7 @@
   min-height: 0;
 }
 .padBody { min-width: 0; min-height: 0; overflow: auto; }
-/* The grid editor's buttons wrap to the panel's width: see Player.module.css. */
+/* The grid editor fills the panel, six by three: see Player.module.css. */
 .padBody[data-view="grid"] { overflow: hidden; }
 .padTabs { display: flex; gap: var(--s-dual-pad-gap); }
 .padTab {

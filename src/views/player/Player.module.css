@@ -839,9 +839,29 @@
 }
 
 .editButtons { display: flex; gap: 10px; }
-/* The 2 PLAYER pad panel is narrower than the row: its groups wrap onto as
-   many lines as they need, as rekordbox's grid editor runs over three. */
-.player[data-dual] .editButtons { flex-wrap: wrap; row-gap: var(--s-pad-edit-gap); }
+/* The 2 PLAYER pad panel lays the controls out six across and three down,
+   filling it: where the grid sits along the top, its tempo in the middle, and
+   undo, redo, the metronome and the lock along the bottom. Each button takes
+   the area named for its GRID_EDITS id, and the BPM field takes `bpm`. */
+.player[data-dual] .editGroup { height: 100%; }
+.player[data-dual] .editButtons {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-rows: repeat(3, minmax(0, 1fr));
+  grid-template-areas:
+    "mark first-bar shift-back shift-forward snap-start snap-here"
+    "bpm tap widen narrow double halve"
+    "undo redo cut-grid metronome lock .";
+  gap: var(--s-pad-edit-gap);
+}
+.player[data-dual] .editPair { display: contents; }
+.player[data-dual] .editButton,
+.player[data-dual] .bpmField { width: auto; height: auto; min-width: 0; }
+.player[data-dual] .bpmField { grid-area: bpm; }
+/* The icons keep the size they are drawn at, in the middle of the bigger buttons. */
+.player[data-dual] .editIcon { width: var(--s-pad-edit-w); height: var(--s-pad-edit-h); }
 .editPair { display: flex; gap: var(--s-pad-edit-gap); align-items: center; }
 
 .editButton {

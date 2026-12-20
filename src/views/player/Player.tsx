@@ -2737,6 +2737,8 @@ export const Player = memo(function Player({
                             key={edit.id}
                             type="button"
                             className={styles.editButton}
+                            // The 2 PLAYER grid places each control by its id: see `.editButtons`.
+                            style={{ gridArea: edit.id }}
                             aria-label={edit.id === "metronome" ? `Metronome volume: ${metronomeLevel}` : edit.label}
                             data-metronome={edit.id === "metronome" ? metronomeLevel : undefined}
                             disabled={button.disabled}
