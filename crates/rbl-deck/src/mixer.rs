@@ -1,4 +1,4 @@
-//! The channel strip: trim, three bands, and the crossfader.
+//! The channel strip: trim, three bands, the channel fader, and the crossfader.
 //!
 //! One of these per deck, run inside the audio callback. Everything the
 //! interface can move is an atomic — the callback must never wait for a knob —
@@ -101,6 +101,8 @@ pub struct ChannelSettings {
     bands: [AtomicU32; 3],
     /// Which of them are killed.
     kills: [AtomicBool; 3],
+    /// The channel fader, 0 at the bottom to 1 at the top.
+    level: AtomicU32,
 }
 
 impl Default for ChannelSettings {
@@ -113,6 +115,7 @@ impl Default for ChannelSettings {
                 AtomicU32::new(0.5_f32.to_bits()),
             ],
             kills: [AtomicBool::new(false), AtomicBool::new(false), AtomicBool::new(false)],
+            level: AtomicU32::new(1.0_f32.to_bits()),
         }
     }
 }
@@ -166,6 +169,26 @@ impl ChannelSettings {
 
     pub fn killed(&self, band: Band) -> bool {
         self.kills.get(band.index()).is_some_and(|slot| slot.load(Ordering::Relaxed))
+    }
+
+    pub fn set_level(&self, position: f32) {
+        let safe = if position.is_finite() { position.clamp(0.0, 1.0) } else { 1.0 };
+        self.level.store(safe.to_bits(), Ordering::Relaxed);
+    }
+
+    pub fn level(&self) -> f32 {
+        f32::from_bits(self.level.load(Ordering::Relaxed))
+    }
+
+    /// The gain the channel fader asks for.
+    ///
+    /// **[ASSUME]** The square of its position: an audio taper, so the
+    /// fader's middle is −12 dB rather than the −6 dB a linear one gives, and
+    /// the level falls away over the whole throw rather than only at its
+    /// bottom. rekordbox's own channel fader curve has not been measured.
+    fn level_gain(&self) -> f32 {
+        let position = self.level();
+        position * position
     }
 
     /// The gain each band is asking for, high to low.
@@ -430,11 +453,13 @@ impl Channel {
 
     /// Runs one deck's audio through its strip, in place.
     ///
-    /// `fader` is what the crossfader leaves this deck at. Every gain moves
-    /// per frame rather than per buffer, so nothing here can click.
+    /// `fader` is what the crossfader leaves this deck at; the channel fader
+    /// scales it. Every gain moves per frame rather than per buffer, so
+    /// nothing here can click.
     pub fn process(&mut self, out: &mut [f32], settings: &ChannelSettings, curve: Curve, fader: f32) {
         let wanted = settings.wanted(curve);
         let trim = settings.trim();
+        let fader = fader * settings.level_gain();
         for frame in out.chunks_exact_mut(2) {
             let trim = self.trim.step(trim);
             let fader = self.fader.step(fader);
@@ -580,6 +605,18 @@ mod tests {
             assert!(mixer.fader().0.abs() < 1e-6, "{fade:?} should silence A");
             assert_eq!(mixer.fader().1, 1.0, "{fade:?} should leave B whole");
         }
+    }
+
+    #[test]
+    fn a_channel_fader_at_the_top_is_the_track_and_at_the_bottom_is_silence() {
+        let settings = ChannelSettings::default();
+        let mut channel = Channel::new(RATE);
+        let full = run(&mut channel, &settings, Curve::Eq, 1_000.0);
+        settings.set_level(0.0);
+        let mut channel = Channel::new(RATE);
+        let silent = run(&mut channel, &settings, Curve::Eq, 1_000.0);
+        assert!((full - 1.0).abs() < 0.01, "a full fader passes the track at unity, got {full}");
+        assert_eq!(silent, 0.0);
     }
 
     #[test]

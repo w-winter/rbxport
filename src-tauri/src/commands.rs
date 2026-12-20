@@ -3582,6 +3582,21 @@ pub async fn set_channel_trim<R: tauri::Runtime>(
     Ok(())
 }
 
+/// The deck's channel fader, 0 at the bottom (silent) to 1 at the top.
+#[tauri::command]
+pub async fn set_channel_level<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    player: State<'_, Arc<crate::player::Player>>,
+    deck: String,
+    level: f32,
+) -> AppResult<()> {
+    let engine = player.engine(&app)?;
+    if let Some(channel) = engine.mixer().channels.get(channel_of(&deck)) {
+        channel.set_level(level);
+    }
+    Ok(())
+}
+
 /// The crossfader: 0 is deck A alone, 1 is deck B alone, 0.5 is both.
 #[tauri::command]
 pub async fn set_crossfade<R: tauri::Runtime>(

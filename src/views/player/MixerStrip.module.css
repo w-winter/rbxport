@@ -1,5 +1,5 @@
 /* The two channels side by side over the crossfader, one column each, as
-   rekordbox draws its mixer less the channel faders and headphone CUE. */
+   rekordbox draws its mixer less the headphone CUE. */
 .strip {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -20,12 +20,13 @@
 }
 
 /* One deck's channel: the gain block (readout, knob, A-GAIN) over the three
-   bands, each a knob over its kill button, spread down the whole column. */
+   bands, each a knob over its kill button, and the channel fader taking the
+   rest of the column. */
 .channel {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
+  gap: var(--s-mixer-band-gap);
   min-height: 0;
 }
 
@@ -80,7 +81,7 @@
   transform-origin: 50% 100%;
 }
 
-/* The bands are the channel's own rows, so the column spreads all four. */
+/* The bands are the channel's own rows, so one gap spaces the whole column. */
 .bands { display: contents; }
 
 /* The kill button under its knob is the band's label, as HIGH, MID and LOW
@@ -113,6 +114,46 @@
 .band[data-killed] {
   background: var(--c-accent);
   color: var(--c-icon-on);
+}
+
+/* The channel fader: a line down the middle of a target as wide as the kill
+   buttons, lit blue from the bottom up to the handle, which is the
+   crossfader's handle turned on its side. */
+.channelFader {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  width: var(--s-mixer-band-w);
+  cursor: ns-resize;
+  touch-action: none;
+}
+.channelFader:focus-visible { outline: 1px solid var(--c-accent); }
+.channelFader::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 50%;
+  width: var(--s-mixer-fader-track-w);
+  margin-left: calc(var(--s-mixer-fader-track-w) / -2);
+  background: var(--c-raised);
+}
+.channelFill {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: var(--s-mixer-fader-track-w);
+  margin-left: calc(var(--s-mixer-fader-track-w) / -2);
+  background: var(--c-pad-active);
+}
+.channelHandle {
+  position: absolute;
+  left: 50%;
+  width: var(--s-dual-xfader-knob-h);
+  height: var(--s-dual-xfader-knob-w);
+  margin: 0 0 calc(var(--s-dual-xfader-knob-w) / -2) calc(var(--s-dual-xfader-knob-h) / -2);
+  border-radius: 2px;
+  background: var(--c-outline);
 }
 
 /* The crossfader, A at the left and B at the right. */

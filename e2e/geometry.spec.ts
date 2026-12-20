@@ -333,10 +333,10 @@ test("the player carries the controls a deck has", async ({ page }) => {
   await expect(player.getByRole("tab", { name: "INFO" })).toBeVisible();
 });
 
-test("the mixer's channels are two columns, each knob over its label, over a crossfader that runs across", async ({ page }) => {
-  // rekordbox's mixer less its channel faders and headphone CUE: TRIM, HIGH,
-  // MID and LOW down each channel, each label under its knob. The kill
-  // buttons are those labels, at the two-player capture's 36x15.
+test("the mixer's channels are two columns, each knob over its label and a fader under them, over a crossfader that runs across", async ({ page }) => {
+  // rekordbox's mixer less its headphone CUE: TRIM, HIGH, MID and LOW down
+  // each channel, each label under its knob, then the channel fader. The
+  // kill buttons are those labels, at the two-player capture's 36x15.
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
   const mixer = page.getByRole("group", { name: "Mixer" });
@@ -372,12 +372,21 @@ test("the mixer's channels are two columns, each knob over its label, over a cro
     expect(label.x).toBeGreaterThan(same.x + same.width);
   });
 
-  // The crossfader runs across under LOW, with no fader-sized gap left
-  // between them: the bands spread down the column instead.
+  // Each channel's fader stands under its LOW, the crossfader runs across
+  // under both, and the bands sit one gap apart rather than spread out.
+  const midKnob = knobA[1];
+  if (!midKnob) throw new Error("a band is missing");
+  expect(midKnob.y - (highA.y + highA.height)).toBeCloseTo(await token(page, "--s-mixer-band-gap"), 0);
   const fader = await bounds(mixer.getByRole("slider", { name: "Crossfader" }));
+  for (const [deck, low] of [["A", lowA], ["B", killB[2]]] as const) {
+    if (!low) throw new Error("a band is missing");
+    const channel = await bounds(mixer.getByRole("slider", { name: `Deck ${deck} channel fader` }));
+    expect(channel.height).toBeGreaterThan(channel.width);
+    expect(channel.x + channel.width / 2).toBeCloseTo(low.x + low.width / 2, 0);
+    expect(channel.y).toBeGreaterThanOrEqual(low.y + low.height);
+    expect(fader.y).toBeGreaterThan(channel.y + channel.height);
+  }
   expect(fader.width).toBeGreaterThan(fader.height);
-  expect(fader.y).toBeGreaterThan(lowA.y + lowA.height);
-  expect(fader.y - (lowA.y + lowA.height)).toBeLessThan(midA.y - highA.y);
 });
 
 test("both decks read the same way up, and draw their waveforms upright", async ({ page }) => {

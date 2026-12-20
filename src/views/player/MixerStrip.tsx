@@ -41,9 +41,12 @@ export interface DeckLoad {
  */
 const DETENT = 3;
 
+/** How far an arrow key moves a channel fader: twenty presses end to end. */
+const FADER_KEY_STEP = 0.05;
+
 /**
  * Puts a deck's channel back to flat in the engine: unity trim, no band
- * killed.
+ * killed, the channel fader up.
  *
  * The strip holds what it draws, and the engine outlives it, so the two only
  * agree if the strip says so whenever it comes or goes. rekordbox 7.2.19 does
@@ -58,6 +61,7 @@ function flatten(deck: DeckId) {
     const backend = await getBackend();
     await Promise.all([
       backend.setChannelTrim(deck, 1),
+      backend.setChannelLevel(deck, 1),
       ...BANDS.map((band) => backend.setChannelBand(deck, band.id, EQ_UNITY)),
       ...BANDS.map((band) => backend.setChannelKill(deck, band.id, false)),
     ]);
@@ -131,16 +135,60 @@ function EqKnob({ deck, band }: { deck: DeckId; band: EqBand }) {
   );
 }
 
-/** One deck's channel: its gain block over its three bands. */
+/**
+ * A channel fader: the level at the top, silence at the bottom. A press
+ * anywhere on it takes the handle there, as the crossfader's does.
+ */
+function ChannelFader({ deck, level, onChange }: { deck: DeckId; level: number; onChange: (level: number) => void }) {
+  const track = useRef<HTMLDivElement>(null);
+  const move = (clientY: number) => {
+    const box = track.current?.getBoundingClientRect();
+    if (!box || box.height === 0) return;
+    onChange(Math.min(Math.max(1 - (clientY - box.top) / box.height, 0), 1));
+  };
+  return (
+    <div
+      ref={track}
+      className={styles.channelFader}
+      role="slider"
+      tabIndex={0}
+      aria-label={`Deck ${deck.toUpperCase()} channel fader`}
+      aria-orientation="vertical"
+      aria-valuemin={0}
+      aria-valuemax={1}
+      aria-valuenow={Number(level.toFixed(2))}
+      onPointerDown={(event) => {
+        event.currentTarget.setPointerCapture(event.pointerId);
+        move(event.clientY);
+      }}
+      onPointerMove={(event) => {
+        if (event.buttons !== 0) move(event.clientY);
+      }}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowUp") onChange(Math.min(level + FADER_KEY_STEP, 1));
+        else if (event.key === "ArrowDown") onChange(Math.max(level - FADER_KEY_STEP, 0));
+        else return;
+        event.preventDefault();
+        event.stopPropagation();
+      }}
+    >
+      <span className={styles.channelFill} style={{ height: `${level * 100}%` }} aria-hidden />
+      <span className={styles.channelHandle} style={{ bottom: `${level * 100}%` }} aria-hidden />
+    </div>
+  );
+}
+
+/** One deck's channel: its gain block over its three bands, over its channel fader. */
 const Channel = memo(function Channel({
-  deck, track, load, onTrimMute,
+  deck, track, load, onChannelMute,
 }: {
   deck: DeckId;
   track: string | null;
   load: number;
-  onTrimMute?: ((deck: DeckId, muted: boolean) => void) | undefined;
+  onChannelMute?: ((deck: DeckId, muted: boolean) => void) | undefined;
 }) {
   const [trim, setTrim] = useState(1);
+  const [level, setLevel] = useState(1);
   const [autoGain, setAutoGain] = useState(false);
   const [killed, setKilled] = useState<ReadonlySet<EqBand>>(() => new Set());
 
@@ -150,9 +198,18 @@ const Channel = memo(function Channel({
     flatten(deck);
     return () => flatten(deck);
   }, [deck]);
-  const muted = trim === 0;
-  useEffect(() => { onTrimMute?.(deck, muted); }, [deck, muted, onTrimMute]);
-  useEffect(() => () => onTrimMute?.(deck, false), [deck, onTrimMute]);
+  // Silent at the mixer, by its trim or its fader: off air for the sync master.
+  const muted = trim === 0 || level === 0;
+  useEffect(() => { onChannelMute?.(deck, muted); }, [deck, muted, onChannelMute]);
+  useEffect(() => () => onChannelMute?.(deck, false), [deck, onChannelMute]);
+
+  const sendLevel = useCallback(
+    (next: number) => {
+      setLevel(next);
+      void getBackend().then((backend) => backend.setChannelLevel(deck, next)).catch(() => {});
+    },
+    [deck],
+  );
 
   const send = useCallback(
     (next: number) => {
@@ -261,6 +318,7 @@ const Channel = memo(function Channel({
     <div className={styles.channel}>
       {gain}
       {bands}
+      <ChannelFader deck={deck} level={level} onChange={sendLevel} />
     </div>
   );
 });
@@ -269,14 +327,15 @@ export interface MixerStripProps {
   /** Told, so the app can keep the fader across a layout change. */
   onCrossfade?: (position: number) => void;
   onOffAirChange?: (deck: DeckId | null) => void;
-  onTrimMute?: (deck: DeckId, muted: boolean) => void;
+  /** A channel is silent at the mixer, its trim or its fader at the bottom, or is not. */
+  onChannelMute?: (deck: DeckId, muted: boolean) => void;
   /** Where the fader starts: 0 is deck A alone, 1 is deck B alone. */
   crossfade?: number;
   /** What each deck holds, for its A-GAIN. */
   loaded: Record<DeckId, DeckLoad>;
 }
 
-export function MixerStrip({ crossfade = 0.5, loaded, onCrossfade, onOffAirChange, onTrimMute }: MixerStripProps) {
+export function MixerStrip({ crossfade = 0.5, loaded, onCrossfade, onOffAirChange, onChannelMute }: MixerStripProps) {
   const [at, setAt] = useState(crossfade);
   const track = useRef<HTMLDivElement>(null);
 
@@ -326,8 +385,8 @@ export function MixerStrip({ crossfade = 0.5, loaded, onCrossfade, onOffAirChang
   return (
     <div className={styles.strip} role="group" aria-label="Mixer">
       <div className={styles.channels}>
-        <Channel deck="a" track={loaded.a.track} load={loaded.a.load} onTrimMute={onTrimMute} />
-        <Channel deck="b" track={loaded.b.track} load={loaded.b.load} onTrimMute={onTrimMute} />
+        <Channel deck="a" track={loaded.a.track} load={loaded.a.load} onChannelMute={onChannelMute} />
+        <Channel deck="b" track={loaded.b.track} load={loaded.b.load} onChannelMute={onChannelMute} />
       </div>
       <div className={styles.fader}>
         <span className={styles.deckLabel}>A</span>

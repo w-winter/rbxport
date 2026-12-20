@@ -366,9 +366,9 @@ function AppBody() {
   const startedPlayingA = useCallback(() => setSync((s) => deckStartedPlaying(s, "a")), []);
   const [masterPlaybackA, setMasterPlaybackA] = useState<MasterPlayback | null>(null);
   const [masterPlaybackB, setMasterPlaybackB] = useState<MasterPlayback | null>(null);
-  const [trimMuted, setTrimMuted] = useState({ a: false, b: false });
-  const reportTrimMute = useCallback((deck: DeckId, muted: boolean) => {
-    setTrimMuted(current => current[deck] === muted ? current : { ...current, [deck]: muted });
+  const [channelMuted, setChannelMuted] = useState({ a: false, b: false });
+  const reportChannelMute = useCallback((deck: DeckId, muted: boolean) => {
+    setChannelMuted(current => current[deck] === muted ? current : { ...current, [deck]: muted });
   }, []);
   const [offAir, setOffAir] = useState<DeckId | null>(null);
   /**
@@ -672,10 +672,10 @@ function AppBody() {
   useEffect(() => {
     if (!twoDecks) return;
     setSync(state => selectSyncMaster(state, { a: masterPlaybackA, b: masterPlaybackB }, {
-      a: outputOnAir && !trimMuted.a && offAir !== "a",
-      b: outputOnAir && !trimMuted.b && offAir !== "b",
+      a: outputOnAir && !channelMuted.a && offAir !== "a",
+      b: outputOnAir && !channelMuted.b && offAir !== "b",
     }));
-  }, [twoDecks, masterPlaybackA, masterPlaybackB, offAir, outputOnAir, trimMuted]);
+  }, [twoDecks, masterPlaybackA, masterPlaybackB, offAir, outputOnAir, channelMuted]);
   // Read at start so the remembered setting reaches the engine before the
   // first thing plays, not when Settings is next opened.
   const limiter = useLimiter();
@@ -3761,7 +3761,7 @@ function AppBody() {
               mixer and no crossfader, which is what rekordbox does — and what
               keeps a deck nobody has touched a fader for playing at the level
               of its file. */}
-          {deckCount(layout) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
+          {deckCount(layout) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onChannelMute={reportChannelMute} /> : null}
           {deckCount(layout) > 1 ? (
             <Player
               deck="b"

@@ -13,9 +13,10 @@ declare global { var IS_REACT_ACT_ENVIRONMENT: boolean; }
 const setChannelBand = vi.fn((_deck: string, _band: string, _position: number) => Promise.resolve());
 const setChannelKill = vi.fn((_deck: string, _band: string, _killed: boolean) => Promise.resolve());
 const setChannelTrim = vi.fn((_deck: string, _trim: number) => Promise.resolve());
+const setChannelLevel = vi.fn((_deck: string, _level: number) => Promise.resolve());
 const setCrossfade = vi.fn((_position: number) => Promise.resolve());
 vi.mock("@/ipc/client", () => ({
-  getBackend: () => Promise.resolve({ setChannelBand, setChannelKill, setChannelTrim, setCrossfade }),
+  getBackend: () => Promise.resolve({ setChannelBand, setChannelKill, setChannelTrim, setChannelLevel, setCrossfade }),
 }));
 
 let host: HTMLDivElement;
@@ -36,7 +37,7 @@ function render(overrides: Record<string, { key: string; shiftKey?: boolean }>, 
 async function mount(overrides: Record<string, { key: string; shiftKey?: boolean }>) {
   render(overrides);
   await act(async () => {});
-  for (const fn of [setChannelBand, setChannelKill, setChannelTrim, setCrossfade]) fn.mockClear();
+  for (const fn of [setChannelBand, setChannelKill, setChannelTrim, setChannelLevel, setCrossfade]) fn.mockClear();
 }
 
 beforeEach(() => {
@@ -44,7 +45,7 @@ beforeEach(() => {
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
-  for (const fn of [setChannelBand, setChannelKill, setChannelTrim, setCrossfade]) fn.mockClear();
+  for (const fn of [setChannelBand, setChannelKill, setChannelTrim, setChannelLevel, setCrossfade]) fn.mockClear();
 });
 afterEach(() => { act(() => root.unmount()); host.remove(); });
 
@@ -95,7 +96,9 @@ function engine() {
   for (const [deck, band, killed] of setChannelKill.mock.calls) kills.set(`${deck}.${band}`, killed);
   const trims = new Map<string, number>();
   for (const [deck, trim] of setChannelTrim.mock.calls) trims.set(deck, trim);
-  return { kills, trims, crossfade: setCrossfade.mock.calls.at(-1)?.[0] };
+  const levels = new Map<string, number>();
+  for (const [deck, level] of setChannelLevel.mock.calls) levels.set(deck, level);
+  return { kills, trims, levels, crossfade: setCrossfade.mock.calls.at(-1)?.[0] };
 }
 
 it("leaves no band killed in the engine after 2 PLAYER, 1 PLAYER and back (#602)", async () => {
@@ -135,6 +138,8 @@ it("starts the engine flat with the strip, whatever an earlier strip left", asyn
   expect(setChannelKill.mock.calls.every(([, , killed]) => killed === false)).toBe(true);
   expect(setChannelTrim).toHaveBeenCalledWith("a", 1);
   expect(setChannelTrim).toHaveBeenCalledWith("b", 1);
+  expect(setChannelLevel).toHaveBeenCalledWith("a", 1);
+  expect(setChannelLevel).toHaveBeenCalledWith("b", 1);
 });
 
 
@@ -180,8 +185,8 @@ it("reports rounded crossfader endpoints, the delay, a second move and teardown"
 });
 
 it("reports hard trim mute and clears it when the strip goes away", async () => {
-  const onTrimMute = vi.fn();
-  render({}, true, { onTrimMute });
+  const onChannelMute = vi.fn();
+  render({}, true, { onChannelMute });
   const knob = host.querySelector<HTMLElement>('[aria-label="Deck A gain"]')!;
   Object.defineProperty(knob, "setPointerCapture", { value: vi.fn(), configurable: true });
   await act(() => {
@@ -190,10 +195,39 @@ it("reports hard trim mute and clears it when the strip goes away", async () => 
     return Promise.resolve();
   });
   expect(setChannelTrim).toHaveBeenCalledWith("a", 0);
-  expect(onTrimMute).toHaveBeenCalledWith("a", true);
-  onTrimMute.mockClear();
+  expect(onChannelMute).toHaveBeenCalledWith("a", true);
+  onChannelMute.mockClear();
   render({}, false);
-  expect(onTrimMute).toHaveBeenCalledWith("a", false);
+  expect(onChannelMute).toHaveBeenCalledWith("a", false);
+});
+
+it("silences a deck with its channel fader at the bottom, reports it muted, and puts it back up with the strip gone", async () => {
+  const onChannelMute = vi.fn();
+  render({}, true, { onChannelMute });
+  await act(async () => {});
+  const fader = host.querySelector<HTMLElement>('[aria-label="Deck B channel fader"]')!;
+  Object.defineProperty(fader, "setPointerCapture", { value: vi.fn() });
+  // 60 pixels of throw, the top of it at 0.
+  Object.defineProperty(fader, "getBoundingClientRect", { value: () => new DOMRect(0, 0, 36, 60) });
+  const press = (clientY: number) => act(() => {
+    fader.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY }));
+  });
+
+  press(15);
+  await act(async () => {});
+  expect(engine().levels.get("b")).toBe(0.75);
+  expect(onChannelMute).toHaveBeenLastCalledWith("b", false);
+  // Past the bottom is the bottom: silent, and off air.
+  press(80);
+  await act(async () => {});
+  expect(engine().levels.get("b")).toBe(0);
+  expect(onChannelMute).toHaveBeenLastCalledWith("b", true);
+
+  // 1 PLAYER has no fader to raise it with, so the deck goes back to full.
+  render({}, false);
+  await act(async () => {});
+  expect(engine().levels.get("b")).toBe(1);
+  expect(onChannelMute).toHaveBeenLastCalledWith("b", false);
 });
 
 it("adjusts individual EQ bands and returns them to unity on reset and layout change", async () => {

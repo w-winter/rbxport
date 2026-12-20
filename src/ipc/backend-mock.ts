@@ -3298,6 +3298,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     setChannelBand: () => wait(undefined),
     setChannelKill: () => wait(undefined),
     setChannelTrim: () => wait(undefined),
+    setChannelLevel: () => wait(undefined),
     setCrossfade: () => wait(undefined),
     setEqCurve: () => wait(undefined),
     deckScrubEnd: (deck) => {
