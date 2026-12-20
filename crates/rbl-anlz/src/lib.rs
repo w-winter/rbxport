@@ -403,6 +403,20 @@ pub fn cue_colour(index: u8) -> Option<[u8; 3]> {
         .map(|&(_, rgb)| rgb)
 }
 
+/// The `ColorTableIndex` whose device colour is nearest `rgb`: how a colour
+/// from a rekordbox XML's `Red`, `Green` and `Blue` goes back on the palette.
+/// Never 0, which is "no colour" rather than black.
+pub fn cue_colour_nearest(rgb: [u8; 3]) -> u8 {
+    let distance = |other: &[u8; 3]| -> u32 {
+        rgb.iter().zip(other).map(|(&a, &b)| u32::from(a.abs_diff(b)).pow(2)).sum()
+    };
+    MEASURED_CUE_COLOURS
+        .iter()
+        .filter(|&&(index, _)| index != 0)
+        .min_by_key(|(_, colour)| distance(colour))
+        .map_or(0, |&(index, _)| index)
+}
+
 /// The complete RGB palette rekordbox paints on screen.
 ///
 /// Extracted from rekordbox 7's `djplay::getPadColor(int)` static table. This

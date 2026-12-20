@@ -2620,11 +2620,13 @@ fn a_rekordbox_xml_document_is_imported_with_its_playlists_and_cues() {
             _ => format!("%{b:02X}"),
         }).collect::<String>())
     };
+    // Hot cue A carries palette colour 21 as the RGB rekordbox exports for it.
+    let [red, green, blue] = rbl_anlz::cue_colour(21).unwrap();
     let doc = format!(
         r#"<?xml version="1.0"?><DJ_PLAYLISTS Version="1.0.0"><COLLECTION Entries="3">
         <TRACK TrackID="1" Name="One" Artist="A" Rating="153" Comments="hi" Location="{}">
-          <POSITION_MARK Name="" Type="0" Start="1.5" Num="-1"/>
-          <POSITION_MARK Name="" Type="0" Start="0.25" Num="0"/>
+          <POSITION_MARK Name="drop &amp; out" Type="0" Start="1.5" Num="-1"/>
+          <POSITION_MARK Name="intro" Type="0" Start="0.25" Num="0" Red="{red}" Green="{green}" Blue="{blue}"/>
           <POSITION_MARK Name="" Type="4" Start="0.5" End="1.0" Num="2"/>
         </TRACK>
         <TRACK TrackID="2" Name="Two" Artist="B" Rating="0" Location="{}"/>
@@ -2655,6 +2657,12 @@ fn a_rekordbox_xml_document_is_imported_with_its_playlists_and_cues() {
         stmt.query_map([local_import_folder(&one)], |r| Ok((r.get(0)?, r.get(1)?, r.get::<_, Option<i64>>(2)?.unwrap_or(-1)))).unwrap().map(|r| r.unwrap()).collect()
     };
     assert_eq!(kinds, vec![(1, 250, -1), (3, 500, 1000), (0, 1500, -1)]);
+    // Each cue's name as its comment, and the hot cue's colour back on its palette entry.
+    let marks: Vec<(i64, String, i64)> = {
+        let mut stmt = f.conn().prepare("SELECT Kind, Comment, ColorTableIndex FROM djmdCue WHERE ContentID = (SELECT ID FROM djmdContent WHERE FolderPath = ?1) AND rb_local_deleted = 0 ORDER BY InMsec").unwrap();
+        stmt.query_map([local_import_folder(&one)], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?))).unwrap().map(|r| r.unwrap()).collect()
+    };
+    assert_eq!(marks, vec![(1, "intro".to_owned(), 21), (3, String::new(), 0), (0, "drop & out".to_owned(), 0)]);
     let folder: String = f.one("SELECT ID FROM djmdPlaylist WHERE Name = 'Sets' AND Attribute = 1", &[]);
     let playlist_parent: String = f.one("SELECT ParentID FROM djmdPlaylist WHERE Name = 'Warm up'", &[]);
     assert_eq!(playlist_parent, folder);

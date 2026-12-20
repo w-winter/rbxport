@@ -48,6 +48,10 @@ pub struct XmlCue {
     pub start_secs: f64,
     /// `End`, for a loop.
     pub end_secs: Option<f64>,
+    /// `Name`: the cue's comment, empty for none.
+    pub name: String,
+    /// `Red`, `Green` and `Blue`: a hot cue's colour, when all three are there.
+    pub rgb: Option<[u8; 3]>,
 }
 
 /// One `TRACK` of the collection.
@@ -119,10 +123,14 @@ impl XmlLibrary {
                     "POSITION_MARK" => {
                         if let Some(current) = track.as_mut() {
                             let end = attribute(&attributes, "End");
+                            let channel = |name: &str| attribute(&attributes, name).trim().parse::<u8>().ok();
                             current.cues.push(XmlCue {
                                 num: attribute(&attributes, "Num").trim().parse().unwrap_or(-1),
                                 start_secs: attribute(&attributes, "Start").trim().parse().unwrap_or(0.0),
                                 end_secs: (!end.trim().is_empty()).then(|| end.trim().parse().unwrap_or(0.0)),
+                                name: attribute(&attributes, "Name"),
+                                rgb: channel("Red").zip(channel("Green")).zip(channel("Blue"))
+                                    .map(|((red, green), blue)| [red, green, blue]),
                             });
                         }
                     }
@@ -425,7 +433,9 @@ pub fn same_named_lists(library: &Library, document: &XmlLibrary) -> Result<Vec<
 
 /// The cues of a document track onto a library track. `Num` -1 is a memory
 /// cue; 0 and up is a hot cue by letter from A. Seconds become
-/// milliseconds; a mark with an `End` after its `Start` is a loop.
+/// milliseconds; a mark with an `End` after its `Start` is a loop. A cue's
+/// `Name` becomes its comment, and a hot cue's colour goes on the palette
+/// entry nearest it.
 fn add_cues(writer: &mut Writer, content: &str, cues: &[XmlCue]) -> Result<usize> {
     let mut added = 0;
     for cue in cues {
@@ -443,13 +453,15 @@ fn add_cues(writer: &mut Writer, content: &str, cues: &[XmlCue]) -> Result<usize
             }
         };
         let in_ms = millis(cue.start_secs);
-        match cue.end_secs.map(millis).filter(|&out| out > in_ms) {
-            Some(out_ms) => {
-                writer.add_loop(content, kind, in_ms, out_ms, 0)?;
-            }
-            None => {
-                writer.add_cue(content, kind, in_ms)?;
-            }
+        let id = match cue.end_secs.map(millis).filter(|&out| out > in_ms) {
+            Some(out_ms) => writer.add_loop(content, kind, in_ms, out_ms, 0)?,
+            None => writer.add_cue(content, kind, in_ms)?,
+        };
+        if !cue.name.is_empty() {
+            writer.set_cue_comment(&id, &cue.name)?;
+        }
+        if let Some(rgb) = cue.rgb.filter(|_| kind != 0) {
+            writer.set_cue_colour(&id, Some(rbl_anlz::cue_colour_nearest(rgb)))?;
         }
         added += 1;
     }
@@ -526,7 +538,7 @@ mod tests {
         assert_eq!(first.path.as_deref(), Some(Path::new("/Users/me/Music/All U Need.mp3")));
         assert_eq!((first.rating, first.comment.as_str()), (4, "peak & more"));
         assert_eq!(first.cues.len(), 3);
-        assert_eq!(first.cues[2], XmlCue { num: 1, start_secs: 60.0, end_secs: Some(63.75) });
+        assert_eq!(first.cues[2], XmlCue { num: 1, start_secs: 60.0, end_secs: Some(63.75), name: String::new(), rgb: None });
         assert_eq!(library.tracks[1].path, None);
 
         let names: Vec<(&str, bool, usize)> = library.nodes.iter().map(|n| (n.name.as_str(), n.folder, n.depth)).collect();
