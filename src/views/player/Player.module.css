@@ -839,6 +839,9 @@
 }
 
 .editButtons { display: flex; gap: 10px; }
+/* The 2 PLAYER pad panel is narrower than the row: its groups wrap onto as
+   many lines as they need, as rekordbox's grid editor runs over three. */
+.player[data-dual] .editButtons { flex-wrap: wrap; row-gap: var(--s-pad-edit-gap); }
 .editPair { display: flex; gap: var(--s-pad-edit-gap); align-items: center; }
 
 .editButton {
