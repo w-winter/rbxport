@@ -91,6 +91,8 @@
    measured: the pad bar ends at 335pt and the track list starts at 338pt. A
    border on the player drew a line in the panel colour instead. */
 .decks { display: grid; }
+/* FULL BROWSER's hidden decks: still mounted, taking no room. */
+.decks[hidden] { display: none; }
 /* Two decks: both detail waveforms across the top, then deck A, the mixer and
    deck B side by side, a CDJ, a mixer and a CDJ, as rekordbox's two-deck
    horizontal layout has them. The band keeps the measured two-deck height:

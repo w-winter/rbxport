@@ -82,5 +82,7 @@ When a switch from 2 PLAYER hides deck B, the handler pauses it in the engine
 and leaves deck A playing. Deck B keeps its track and position. Returning to
 2 PLAYER reads the paused transport state from the engine.
 
+FULL BROWSER keeps the decks of the layout before it, hidden. The load keys put the selected track on them, and every deck key works there as it does with the decks on screen, except while a text field has the keyboard.
+
 `e2e/hidden-deck-transport.spec.ts` covers each switch and then returns to
 2 PLAYER to verify both decks. It also covers selecting 2 PLAYER again.

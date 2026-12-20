@@ -646,13 +646,18 @@ function AppBody() {
   /** The last layout with a deck, set on leaving it: where Toggle the layout goes back to. */
   const [deckLayout, setDeckLayout] = useState<DeckLayout>(restored.deckLayout);
   /**
+   * The layout whose decks are mounted: the current one, or in FULL BROWSER
+   * the last one with decks, which stay mounted there but hidden.
+   */
+  const deckView: DeckLayout = layout === "browser" ? deckLayout : layout;
+  /**
    * The Traffic Light: which deck's key the browser lights rows against —
    * the MASTER menu above the track list. The key itself is that deck's
    * loaded track's, so it follows the master when the master moves.
    */
   const [trafficLight, setTrafficLight] = useState<TrafficLightSource>(restored.trafficLight);
-  const activeTrafficLight = trafficLight === "b" && deckCount(layout) < 2 ? "a" : trafficLight;
-  const trafficDeck: DeckId = deckCount(layout) < 2 ? "a" : activeTrafficLight === "master" ? (syncMaster ?? "a") : activeTrafficLight;
+  const activeTrafficLight = trafficLight === "b" && deckCount(deckView) < 2 ? "a" : trafficLight;
+  const trafficDeck: DeckId = deckCount(deckView) < 2 ? "a" : activeTrafficLight === "master" ? (syncMaster ?? "a") : activeTrafficLight;
   /*
    * A new track on the master deck, or none, hands MASTER to the other deck
    * when that one holds a track, as rekordbox does: the deck that was
@@ -664,7 +669,7 @@ function AppBody() {
    */
   const masterTrackId = (syncMaster === "b" ? playerTrackB : playerTrack)?.id ?? null;
   const otherTrackId = (syncMaster === "b" ? playerTrack : playerTrackB)?.id ?? null;
-  const twoDecks = deckCount(layout) >= 2;
+  const twoDecks = deckCount(deckView) >= 2;
   const masterHeld = useRef({ deck: syncMaster, track: masterTrackId });
   useEffect(() => {
     const held = masterHeld.current;
@@ -769,14 +774,14 @@ function AppBody() {
   const report = useCallback((text: string) => setNote({ text, failed: false }), []);
   const refuse = useCallback((text: string) => setNote({ text, failed: true }), []);
   const changeLayout = useCallback((next: PlayerLayout) => {
-    if (hidesSecondDeck(layout, next)) {
+    if (hidesSecondDeck(deckView, next)) {
       // Pausing in the engine retains deck B's track and position while its
       // view is hidden. See docs/reference/layout-hidden-decks.md.
       void getBackend().then(backend => backend.deckPause("b")).catch(error => refuse(errorMessage(error)));
     }
     if (layout !== "browser") setDeckLayout(layout);
     setLayout(next);
-  }, [layout, refuse]);
+  }, [layout, deckView, refuse]);
   const deviceLibraryError = useEventCallback((text: string) => refuse(t(text)));
   const deviceLibraries = useDeviceLibraries(devices, deviceLibraryError);
   const stopJob = useCallback((id: number) => jobs.stop(id), [jobs]);
@@ -3464,7 +3469,7 @@ function AppBody() {
   const scriptHandlers = useEventCallback((): Readonly<Record<string, ScriptHandler>> => ({
     "deck.load": async ({ deck, row }) => {
       const id: DeckId = deck === "b" ? "b" : "a";
-      if (deckCount(layout) < deckNumber(id)) {
+      if (deckCount(deckView) < deckNumber(id)) {
         throw new Error(`Deck ${deckNumber(id)} is not in this layout. Choose a layout with ${deckNumber(id)} players from the View menu.`);
       }
       const track = row as RowDto;
@@ -3673,7 +3678,7 @@ function AppBody() {
     exportRunning,
   ]);
   const subList = useMemo(() => ({
-    loadedTracks, onDragTracks: receiveTrackDrag, onDragError: refuse, players: deckCount(layout), onLoadTrack: loadTrack,
+    loadedTracks, onDragTracks: receiveTrackDrag, onDragError: refuse, players: deckCount(deckView), onLoadTrack: loadTrack,
     onShowInformation: showInformation, onShowInFinder: revealTrack, onRate: rateTrack,
     onComment: commentTrack, onEditColor: editTrackColor, onRenameColors: renameColors, onResetPlayCount: resetPlayCount, onCueTool: runCueTool,
     onRemoveFromCollection: removeFromCollection, onImportToCollection: importToCollection,
@@ -3688,7 +3693,7 @@ function AppBody() {
     onRemoveTracksFromHistory: removeTracksFromHistory, onReorderPlaylist: reorderPlaylist,
     onDropFilesIntoPlaylist: importDroppedFilesTo, onAnalyseTracks: analyseTracks,
   }), [
-    loadedTracks, receiveTrackDrag, layout, loadTrack, openInDeckA, showInformation, revealTrack, rateTrack, commentTrack, editTrackColor, renameColors, resetPlayCount,
+    loadedTracks, receiveTrackDrag, deckView, loadTrack, openInDeckA, showInformation, revealTrack, rateTrack, commentTrack, editTrackColor, renameColors, resetPlayCount,
     runCueTool, removeFromCollection, importToCollection, autoRelocate, relocate, analysisLock, addToPlaylist,
     addToTagList, removeFromTagList, reloadTag, exportTrackTo, menuPlaylists, menuDevices,
     editTrackField, readOnly, explainEditLock, pendingEdits, draggedTracks, addDraggedTo,
@@ -3730,136 +3735,137 @@ function AppBody() {
         layout={layout}
         onLayoutChange={changeLayout}
       />
-      {/* Full Browser draws no deck at all, and no gutter under one. */}
-      {deckCount(layout) > 0 ? (
-        <div
-          className={styles.decks}
-          data-mixer={deckCount(layout) > 1 ? "" : undefined}
-        >
-          {/* Both detail waveforms across the window, deck A's over deck B's,
-              with the zoom and DUAL CONTROL at their left: each deck draws its
-              own into its lane. */}
-          {deckCount(layout) > 1 ? (
-            <div className={styles.waveBand}>
-              <div className={styles.waveTools}>
-                <DualZoom onZoom={zoomBoth} onReset={resetZoom} />
-                {/* DUAL CONTROL links what the two decks are showing rather
-                    than what they are playing, so it sits with the zoom. */}
-                <button
-                  type="button"
-                  className={styles.dual}
-                  aria-label="Dual control"
-                  aria-pressed={dual}
-                  title={tip("Link the waveform controls and beat jump across both decks.")}
-                  data-on={dual || undefined}
-                  onClick={() => setDual((was) => !was)}
-                >
-                  <LayoutDualIcon className={styles.dualGlyph} />
-                </button>
-              </div>
-              <div className={styles.waveSlot} ref={setWaveA} />
-              <div className={styles.waveSlot} ref={setWaveB} />
+      {/* FULL BROWSER keeps the last layout's decks, hidden, as rekordbox keeps
+          its players: a track still loads into them, and their keys still
+          work. The deck row is then empty, and the browser takes the window. */}
+      <div
+        className={styles.decks}
+        hidden={layout === "browser"}
+        data-mixer={deckCount(deckView) > 1 ? "" : undefined}
+      >
+        {/* Both detail waveforms across the window, deck A's over deck B's,
+            with the zoom and DUAL CONTROL at their left: each deck draws its
+            own into its lane. */}
+        {deckCount(deckView) > 1 ? (
+          <div className={styles.waveBand}>
+            <div className={styles.waveTools}>
+              <DualZoom onZoom={zoomBoth} onReset={resetZoom} />
+              {/* DUAL CONTROL links what the two decks are showing rather
+                  than what they are playing, so it sits with the zoom. */}
+              <button
+                type="button"
+                className={styles.dual}
+                aria-label="Dual control"
+                aria-pressed={dual}
+                title={tip("Link the waveform controls and beat jump across both decks.")}
+                data-on={dual || undefined}
+                onClick={() => setDual((was) => !was)}
+              >
+                <LayoutDualIcon className={styles.dualGlyph} />
+              </button>
             </div>
-          ) : null}
+            <div className={styles.waveSlot} ref={setWaveA} />
+            <div className={styles.waveSlot} ref={setWaveB} />
+          </div>
+        ) : null}
+        <Player
+          track={playerTrack}
+          loadIntent={loadIntents.a}
+          drawing={playerTrack !== null && drawingIds.has(playerTrack.id)}
+          onEject={ejectA}
+          onError={setPlayerError}
+          onAnalyse={analyseOne}
+          onExportTrack={exportDeckTrack}
+          devices={menuDevices}
+          onExportLoop={exportLoop}
+          simple={!isFullDeck(deckView)}
+          dragging={draggedTracks !== null}
+          onDropTrack={loadDroppedInto.a}
+          onLoadSelected={loadSelectedInto.a}
+          onSkipTrack={skipTrackA}
+          selectedTrackId={selectedRow?.id ?? null}
+          waveSlot={deckCount(deckView) > 1 ? waveA : null}
+          dual={deckCount(deckView) > 1}
+          publishZoom={deckCount(deckView) > 1 ? publishZoom.a : undefined}
+          onWheelZoom={deckCount(deckView) > 1 ? zoomBoth : undefined}
+          bars={deckCount(deckView) > 1 && dual ? dualBars : waveformZoom.a}
+          onBars={deckCount(deckView) > 1 && dual ? setLinkedZoom : setZoomA}
+          jumpSize={jumpSize.a}
+          onJumpSize={deckCount(deckView) > 1 && dual ? setLinkedJump : setJumpA}
+          savedMasterTempo={masterTempo.a}
+          onMasterTempo={reportMasterTempo.a}
+          onRate={rateTrack}
+          onComment={commentTrack}
+          publishSync={publishSync.a}
+          {...(deckCount(deckView) > 1 ? { peerSync: peerSync.a } : {})}
+          isMaster={syncMaster === "a"}
+          onMaster={masterA}
+          synced={isFollowing(sync, "a")}
+          syncOn={sync.on.a}
+          onLoadedTrack={reportLoaded.a}
+          onStartPlaying={twoDecks ? undefined : startedPlayingA}
+          onMasterPlayback={twoDecks ? setMasterPlaybackA : undefined}
+          onSyncToggle={deckCount(deckView) > 1 ? toggleSync.a : undefined}
+          leaderBpmX100={syncMaster === "a" ? null : leaderBpmX100}
+          onPlayingBpm={reportPlayingBpm.a}
+          publishGridFollow={publishGridFollow.a}
+          onGridNudge={gridNudged.a}
+          onKeyShift={reportKeyShift.a}
+          readOnly={readOnly}
+        />
+        {/* Only with two decks, between them. The one-player layout has no
+            mixer and no crossfader, which is what rekordbox does — and what
+            keeps a deck nobody has touched a fader for playing at the level
+            of its file. */}
+        {deckCount(deckView) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onChannelMute={reportChannelMute} /> : null}
+        {deckCount(deckView) > 1 ? (
           <Player
-            track={playerTrack}
-            loadIntent={loadIntents.a}
-            drawing={playerTrack !== null && drawingIds.has(playerTrack.id)}
-            onEject={ejectA}
-            onError={setPlayerError}
+            deck="b"
+            track={playerTrackB}
+            loadIntent={loadIntents.b}
+            drawing={playerTrackB !== null && drawingIds.has(playerTrackB.id)}
+            onEject={ejectB}
             onAnalyse={analyseOne}
             onExportTrack={exportDeckTrack}
             devices={menuDevices}
             onExportLoop={exportLoop}
-            simple={!isFullDeck(layout)}
+            onError={setPlayerError}
+            simple={!isFullDeck(deckView)}
             dragging={draggedTracks !== null}
-            onDropTrack={loadDroppedInto.a}
-            onLoadSelected={loadSelectedInto.a}
-            onSkipTrack={skipTrackA}
+            onDropTrack={loadDroppedInto.b}
+            onLoadSelected={loadSelectedInto.b}
             selectedTrackId={selectedRow?.id ?? null}
-            waveSlot={deckCount(layout) > 1 ? waveA : null}
-            dual={deckCount(layout) > 1}
-            publishZoom={deckCount(layout) > 1 ? publishZoom.a : undefined}
-            onWheelZoom={deckCount(layout) > 1 ? zoomBoth : undefined}
-            bars={deckCount(layout) > 1 && dual ? dualBars : waveformZoom.a}
-            onBars={deckCount(layout) > 1 && dual ? setLinkedZoom : setZoomA}
-            jumpSize={jumpSize.a}
-            onJumpSize={deckCount(layout) > 1 && dual ? setLinkedJump : setJumpA}
-            savedMasterTempo={masterTempo.a}
-            onMasterTempo={reportMasterTempo.a}
+            waveSlot={waveB}
+            dual
+            publishZoom={publishZoom.b}
+            onWheelZoom={zoomBoth}
+            bars={dual ? dualBars : waveformZoom.b}
+            onBars={dual ? setLinkedZoom : setZoomB}
+            jumpSize={dual ? jumpSize.a : jumpSize.b}
+            onJumpSize={dual ? setLinkedJump : setJumpB}
+            savedMasterTempo={masterTempo.b}
+            onMasterTempo={reportMasterTempo.b}
             onRate={rateTrack}
             onComment={commentTrack}
-            publishSync={publishSync.a}
-            {...(deckCount(layout) > 1 ? { peerSync: peerSync.a } : {})}
-            isMaster={syncMaster === "a"}
-            onMaster={masterA}
-            synced={isFollowing(sync, "a")}
-            syncOn={sync.on.a}
-            onLoadedTrack={reportLoaded.a}
-            onStartPlaying={twoDecks ? undefined : startedPlayingA}
-            onMasterPlayback={twoDecks ? setMasterPlaybackA : undefined}
-            onSyncToggle={deckCount(layout) > 1 ? toggleSync.a : undefined}
-            leaderBpmX100={syncMaster === "a" ? null : leaderBpmX100}
-            onPlayingBpm={reportPlayingBpm.a}
-            publishGridFollow={publishGridFollow.a}
-            onGridNudge={gridNudged.a}
-            onKeyShift={reportKeyShift.a}
+            publishSync={publishSync.b}
+            peerSync={peerSync.b}
+            isMaster={syncMaster === "b"}
+            onMaster={masterB}
+            synced={isFollowing(sync, "b")}
+            syncOn={sync.on.b}
+            onLoadedTrack={reportLoaded.b}
+            onMasterPlayback={setMasterPlaybackB}
+            onSyncToggle={toggleSync.b}
+            leaderBpmX100={syncMaster === "b" ? null : leaderBpmX100}
+            onPlayingBpm={reportPlayingBpm.b}
+            publishGridFollow={publishGridFollow.b}
+            onGridNudge={gridNudged.b}
+            onKeyShift={reportKeyShift.b}
             readOnly={readOnly}
           />
-          {/* Only with two decks, between them. The one-player layout has no
-              mixer and no crossfader, which is what rekordbox does — and what
-              keeps a deck nobody has touched a fader for playing at the level
-              of its file. */}
-          {deckCount(layout) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onChannelMute={reportChannelMute} /> : null}
-          {deckCount(layout) > 1 ? (
-            <Player
-              deck="b"
-              track={playerTrackB}
-              loadIntent={loadIntents.b}
-              drawing={playerTrackB !== null && drawingIds.has(playerTrackB.id)}
-              onEject={ejectB}
-              onAnalyse={analyseOne}
-              onExportTrack={exportDeckTrack}
-              devices={menuDevices}
-              onExportLoop={exportLoop}
-              onError={setPlayerError}
-              simple={!isFullDeck(layout)}
-              dragging={draggedTracks !== null}
-              onDropTrack={loadDroppedInto.b}
-              onLoadSelected={loadSelectedInto.b}
-              selectedTrackId={selectedRow?.id ?? null}
-              waveSlot={waveB}
-              dual
-              publishZoom={publishZoom.b}
-              onWheelZoom={zoomBoth}
-              bars={dual ? dualBars : waveformZoom.b}
-              onBars={dual ? setLinkedZoom : setZoomB}
-              jumpSize={dual ? jumpSize.a : jumpSize.b}
-              onJumpSize={dual ? setLinkedJump : setJumpB}
-              savedMasterTempo={masterTempo.b}
-              onMasterTempo={reportMasterTempo.b}
-              onRate={rateTrack}
-              onComment={commentTrack}
-              publishSync={publishSync.b}
-              peerSync={peerSync.b}
-              isMaster={syncMaster === "b"}
-              onMaster={masterB}
-              synced={isFollowing(sync, "b")}
-              syncOn={sync.on.b}
-              onLoadedTrack={reportLoaded.b}
-              onMasterPlayback={setMasterPlaybackB}
-              onSyncToggle={toggleSync.b}
-              leaderBpmX100={syncMaster === "b" ? null : leaderBpmX100}
-              onPlayingBpm={reportPlayingBpm.b}
-              publishGridFollow={publishGridFollow.b}
-              onGridNudge={gridNudged.b}
-              onKeyShift={reportKeyShift.b}
-              readOnly={readOnly}
-            />
-          ) : null}
-          <div className={styles.playerGutter} aria-hidden />
-        </div>
-      ) : null}
+        ) : null}
+        <div className={styles.playerGutter} aria-hidden />
+      </div>
       <div
         data-testid="body"
         className={styles.body}
@@ -3988,7 +3994,7 @@ function AppBody() {
           onDropTracks={selectedNode?.kind === "playlist" ? addDraggedTo : undefined}
           onDragError={refuse}
           onDropFiles={importDroppedFilesIntoOpen}
-          players={deckCount(layout)}
+          players={deckCount(deckView)}
           onLoadTrack={loadTrack}
           onRate={rateTrack}
           onComment={commentTrack}

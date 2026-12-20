@@ -47,7 +47,7 @@ export interface ListPosition {
  *   Tag List goes on (@0x10040f540).
  *
  * 2 PLAYER never asks (`UiPlayer::timerSongTime`). FULL BROWSER does in
- * rekordbox, but here it has no deck to load the track into.
+ * rekordbox, from every panel as SIMPLE PLAYER does; here it stops.
  *
  * Related Tracks are left out: they are worked out from the track on deck 1,
  * so loading the next one changes the list it came from [UNKNOWN] what

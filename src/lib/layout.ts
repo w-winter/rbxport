@@ -54,8 +54,10 @@ export function asDeckLayout(layout: PlayerLayout): DeckLayout {
 /**
  * Whether switching layouts hides deck B while it is on screen.
  *
- * Only a move away from 2 PLAYER does: choosing 2 PLAYER again, or switching
- * between layouts that never drew deck B, leaves the transport alone.
+ * `from` is the layout whose decks are mounted: FULL BROWSER keeps the last
+ * one's, hidden, so a move out of it is a move from those. Only a move away
+ * from 2 PLAYER does: choosing 2 PLAYER again, or switching between layouts
+ * that never drew deck B, leaves the transport alone.
  */
 export function hidesSecondDeck(from: PlayerLayout, to: PlayerLayout): boolean {
   return from === "two" && deckCount(to) < 2;
