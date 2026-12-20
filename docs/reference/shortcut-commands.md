@@ -102,6 +102,7 @@ The shell keeps the states (`set_menu_enabled`).
 | Sort Items (`sortItems`) | unbound | 500d | Playlist › Sort Items › Name (A to Z) | key once bound; Sort Items › Name (A to Z) in the tree context menu on a folder or the Playlists heading (#443); native Playlist menu (#513). The same submenus hold Name (Z to A) and the date orders, newest or oldest first (`sortItemsByNameReversed`, `sortItemsByModified`, `sortItemsByModifiedOldest`, `sortItemsByCreated`, `sortItemsByCreatedOldest`), which are RBXport's own and take no key | App (the folder selected in the tree), none |
 | Volume, Volume Down (`volumeUp`, `volumeDown`) | command + F12, command + F11 | 3003, 3004 | no | key; the master knob sets the level directly | App, none |
 | Mute (`mute`) | command + F10 | 3005 | no | key | App, none |
+| Toggle the layout (decks and browse screen) (`toggleLayout`) | unbound in Export; spacebar in Performance 1 and 2 | b04d | [UNKNOWN] | key once bound. From FULL BROWSER it goes back to the last layout with a deck, which is kept across restarts; from any other layout it goes to FULL BROWSER. rekordbox has the command in PERFORMANCE mode only, so its Export preset neither binds nor lists it; RBXport lists it unbound under View | App, none |
 
 An explicit Load also reloads a track already on that deck, using the ordinary load behavior: restart at the beginning and retain the deck's play/pause intent. A layout remount or a row metadata refresh does not reload it. A missing-file refusal leaves the previous track loaded.
 
@@ -302,7 +303,7 @@ evidence; this change files none.
 | Deck 1 | `304c` Beat Sync Master, `305a` `305b` `305d` `305e` tempo steps, `3060` Reverse, `3061` Slip Reverse, `30a5` Auto Beat Loop, `300f` `3010` `3011` 1/8, 1/4, 1/2 beat loops, `30a7` Metronome Volume, `3046` `3047` beat intervals, `30af` Show GRID Panel, `30b2` `30b3` `30b4` `30b5` tempo range modes |
 | Deck 2 | the same commands at `31xx` (`314c` `315a` `315b` `315d` `315e` `3160` `3161` `311a` `311b` `31a5` `310f` `3110` `3111` `31a7` `3146` `3147` `31af` `31b2` `31b3` `31b4` `31b5`) |
 | General | `7000`, `7005` |
-| View | `b04d` Toggle the layout, `b05a` Hide Title, Artist, and Artwork on Decks |
+| View | `b05a` Hide Title, Artist, and Artwork on Decks |
 | Browse | `b12f` `b130` `b133` `b134` Instant Doubles, `b137`, `b11b` Switch to Tag List, `b04c` Show Split Screen, `b138` |
 | Sampler | Playback slots `f000` `f001` `f002` `f003` `f004` `f005` `f008` `f009` `f00a` `f00b`; Pause slots `f010` `f011` `f012` `f013` `f014` `f015` `f018` `f019` `f01a` `f01b`; `f03d` Playback Sequence, `f03f` Previous Sequence, `f040` Next Sequence |
 | Recordings | `d0f0` Start/Pause REC |
@@ -331,4 +332,4 @@ Windows native key capture remains [UNKNOWN].
 | Deck transport and loops | `300f`/`3010`/`3011` and `310f`/`3110`/`3111` fractional beat loops, `30a5`/`31a5` auto beat loop, `304c`/`314c` Beat Sync Master, `3060`/`3160` Reverse and `3061`/`3161` Slip Reverse; implement the underlying controls first. |
 | Deck views | `303c` Loop/Cue, `3046`/`3047` and `3146`/`3147` beat intervals, `b04c` Split Screen, `b11b` Tag List, and `311a`/`311b` Player B list continuation; establish the actual view or list behavior first. |
 | Mixer and recording | `30a7`/`31a7` metronome volume, `f000` sampler playback family, `f010` sampler pause family, `d0f0` recording transport; add the absent feature before mapping keys. |
-| Remaining preset-only actions | `b04d`, `b05a`, `b12f`, `b130`, `b133`, `b134`, `b137`, `b138`, `30b2`–`30b5`, `31b2`–`31b5`, `f03d`, `f03f`, `f040`, and `1001`; investigate each feature and platform behavior before implementation. |
+| Remaining preset-only actions | `b05a`, `b12f`, `b130`, `b133`, `b134`, `b137`, `b138`, `30b2`–`30b5`, `31b2`–`31b5`, `f03d`, `f03f`, `f040`, and `1001`; investigate each feature and platform behavior before implementation. |

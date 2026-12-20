@@ -175,6 +175,9 @@ const KEYMAP_DATA: Readonly<Record<KeymapGroup, readonly KeyData[]>> = {
     ["b043", "2 Players", "command + 8"],
     ["b041", "Simple Player", "command + 9"],
     ["b042", "Full Browser", "command + 0"],
+    // PERFORMANCE mode's command, which the Export preset neither binds nor
+    // lists; here unbound so it can be given a key, as the fixed jumps are.
+    ["b04d", "Toggle the layout (decks and browse screen)", null],
   ],
   "Track": [
     ...nativeKeyRows("Track").map(({ id, label, key }): KeyData => [id, label, key]),

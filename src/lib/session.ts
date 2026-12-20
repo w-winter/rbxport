@@ -17,7 +17,7 @@
  * value can be anything at all; none of those may produce a broken window.
  */
 import { DEFAULT_PALETTE, sanitisePalette, type PaletteState } from "@/lib/palette";
-import { asLayout, type PlayerLayout } from "./layout";
+import { asDeckLayout, asLayout, type DeckLayout, type PlayerLayout } from "./layout";
 import { DETAIL_BARS, JUMP_SIZE_ID, JUMP_SIZES, ZOOM_STEPS } from "./player";
 import type { RowDto, SortColumn, TreeNode } from "@/ipc/types";
 import { DEFAULT_SORT, type SortState } from "./viewSpec";
@@ -71,6 +71,8 @@ export interface Session {
   count: number;
   /** How much of the window the deck took: 1 player, 2, simple, or none. */
   layout: PlayerLayout;
+  /** The last layout with a deck, which Toggle the layout goes back to from FULL BROWSER. */
+  deckLayout: DeckLayout;
   /** The sub-browser's width, and its own tree's, both before clamping. */
   subWidth: number;
   subTreeWidth: number;
@@ -145,6 +147,7 @@ export const DEFAULT_SESSION: Session = {
   rows: [],
   count: 0,
   layout: "one",
+  deckLayout: "one",
   subWidth: DEFAULT_SUB_WIDTH,
   subTreeWidth: DEFAULT_SUB_TREE_WIDTH,
   subHeight: DEFAULT_SUB_HEIGHT,
@@ -255,6 +258,7 @@ export function sanitiseSession(value: unknown): Session {
         ? Math.round(raw.count)
         : 0,
     layout: asLayout(raw.layout),
+    deckLayout: asDeckLayout(asLayout(raw.deckLayout)),
     subWidth: widthOrDefault(raw.subWidth, DEFAULT_SUB_WIDTH),
     subTreeWidth: widthOrDefault(raw.subTreeWidth, DEFAULT_SUB_TREE_WIDTH),
     subHeight: widthOrDefault(raw.subHeight, DEFAULT_SUB_HEIGHT),

@@ -118,6 +118,8 @@ export type Action =
   | "returnToStart"
   | "halveBpm"
   | "doubleBpm"
+  // FULL BROWSER, and from it back to the last layout with a deck.
+  | "toggleLayout"
   // The waveform zoom cluster's three buttons, for every deck at once.
   | "zoomIn"
   | "zoomOut"
@@ -773,6 +775,13 @@ export const BINDINGS: readonly Binding[] = [
   ] as const).map(([action, label, command]): Binding => ({
     id: action, group: "General", label, chord: { key: "" }, action, command, pane: "General",
   })),
+  // PERFORMANCE mode's Toggle the layout. The Export preset binds and lists
+  // none; both Performance presets give it the spacebar [OBS: the
+  // rekordbox_0000000000000 and _0000000000010 mappings, rekordbox 7].
+  {
+    id: "toggleLayout", group: "General", label: "Toggle the layout (decks and browse screen)", chord: { key: "" },
+    action: "toggleLayout", command: "b04d",
+  },
   { id: "volumeUp", group: "General", label: "Volume", chord: { key: "F12", metaKey: true }, action: "volumeUp", command: "3003" },
   { id: "volumeDown", group: "General", label: "Volume Down", chord: { key: "F11", metaKey: true }, action: "volumeDown", command: "3004" },
   { id: "mute", group: "General", label: "Mute", chord: { key: "F10", metaKey: true }, action: "mute", command: "3005" },

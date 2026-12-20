@@ -76,7 +76,7 @@ import { onPreviewError, stopPreview } from "@/store/usePreview";
 import { useUpdater } from "@/store/useUpdater";
 import { UpdateReadyNotice } from "@/views/update/UpdateReadyNotice";
 import { MasterOutputProvider, MasterOutputConnection, useMasterControls, useMasterDisplay } from "@/store/MasterOutput";
-import { asLayout, deckCount, hidesSecondDeck, isFullDeck, type PlayerLayout } from "@/lib/layout";
+import { asLayout, deckCount, hidesSecondDeck, isFullDeck, type DeckLayout, type PlayerLayout } from "@/lib/layout";
 import { errorMessage } from "@/lib/errorMessage";
 import { FIELD_LABEL } from "@/views/info/fieldLabel";
 import { SubBrowser } from "@/views/subbrowser/SubBrowser";
@@ -123,7 +123,7 @@ interface PlaylistTree {
 /** The commands the shell itself registers, and so the keys it runs. */
 const SHELL_COMMANDS: ReadonlySet<Action> = new Set<Action>([
   "volumeUp", "volumeDown", "mute", "focusSearch", "clearSearch",
-  "zoomIn", "zoomOut", "zoomReset",
+  "zoomIn", "zoomOut", "zoomReset", "toggleLayout",
 ]);
 
 /**
@@ -635,6 +635,8 @@ function AppBody() {
   const compatibilityFormat = prefs.preferences.usbExport.maximumCompatibility ? prefs.preferences.usbExport.conversionFormat : undefined;
   /** How much of the window the deck takes, kept across restarts. */
   const [layout, setLayout] = useState<PlayerLayout>(restored.layout);
+  /** The last layout with a deck, set on leaving it: where Toggle the layout goes back to. */
+  const [deckLayout, setDeckLayout] = useState<DeckLayout>(restored.deckLayout);
   /**
    * The Traffic Light: which deck's key the browser lights rows against —
    * the MASTER menu above the track list. The key itself is that deck's
@@ -764,6 +766,7 @@ function AppBody() {
       // view is hidden. See docs/reference/layout-hidden-decks.md.
       void getBackend().then(backend => backend.deckPause("b")).catch(error => refuse(errorMessage(error)));
     }
+    if (layout !== "browser") setDeckLayout(layout);
     setLayout(next);
   }, [layout, refuse]);
   const deviceLibraryError = useEventCallback((text: string) => refuse(t(text)));
@@ -2909,6 +2912,10 @@ function AppBody() {
     zoomIn: () => { if (deckCount(layout) === 0) return false; zoomBoth(-1); return true; },
     zoomOut: () => { if (deckCount(layout) === 0) return false; zoomBoth(1); return true; },
     zoomReset: () => { if (deckCount(layout) === 0) return false; resetZoom(); return true; },
+    toggleLayout: () => {
+      changeLayout(layout === "browser" ? deckLayout : "browser");
+      return true;
+    },
     focusSearch: () => {
       searchRef.current?.focus();
       searchRef.current?.select();
@@ -3545,6 +3552,7 @@ function AppBody() {
       rows: screen.rows.slice(0, SEEDED_ROWS),
       count: screen.count,
       layout,
+      deckLayout,
       subLayout,
       paletteOpen,
       palette,
@@ -3558,7 +3566,7 @@ function AppBody() {
       jumpSize,
       dualControl: dual,
     });
-  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, tree, screen, layout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual]);
+  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual]);
 
   // The last screen, handed to the table until the backend answers. Dropped as
   // soon as the library is up, so a stale row cannot outlive its replacement —

@@ -951,6 +951,11 @@
         "id": "b042",
         "label": "Full Browser",
         "key": "command + 0"
+      },
+      {
+        "id": "b04d",
+        "label": "Toggle the layout (decks and browse screen)",
+        "key": null
       }
     ]
   ],

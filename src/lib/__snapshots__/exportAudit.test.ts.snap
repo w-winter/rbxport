@@ -9,6 +9,6 @@ exports[`the Export key map audit (#412) > names every Performance command this 
   "General": 2,
   "Recordings": 1,
   "Sampler": 23,
-  "View": 2,
+  "View": 1,
 }
 `;

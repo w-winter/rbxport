@@ -45,7 +45,7 @@ describe("the Export key map audit (#412)", () => {
       expect(BINDINGS.find((b) => b.command === id)?.chord.key).toBe("");
     }
     expect(result.same).toHaveLength(110);
-    expect(result.unbound).toHaveLength(68);
+    expect(result.unbound).toHaveLength(69);
     expect(result.notBuilt).toEqual([
       "7000", "7005", "7001", "7002", "301d", "u1/64", "u1/32", "u1/16", "u1/8", "u1/4",
       "u1/2", "u64", "303c", "3046", "3047", "311d", "ub1/64", "ub1/32", "ub1/16", "ub1/8", "ub1/4",
@@ -82,6 +82,7 @@ describe("the commands built from the #412 audit", () => {
     "301a": ["nextTrack"], "301b": ["previousTrack"], "3057": ["returnToStart"],
     "30ac": ["halveBpm"], "30ad": ["doubleBpm"],
     "3000": ["zoomIn"], "3001": ["zoomOut"], "3002": ["zoomReset"],
+    "b04d": ["toggleLayout"],
   };
   it("binds each to its rekordbox command, unbound in Export, with Performance keys", () => {
     for (const [command, [action]] of Object.entries(built)) {
@@ -110,6 +111,8 @@ describe("the commands built from the #412 audit", () => {
     expect(keyed("performance1", "3001").chord).toEqual({ key: "-" });
     expect(keyed("performance2", "30ac").chord).toEqual({ key: "ArrowDown", altKey: true });
     expect(keyed("performance1", "30ac").chord.key).toBe("");
+    expect(keyed("performance1", "b04d").chord).toEqual({ key: " " });
+    expect(keyed("performance2", "b04d").chord).toEqual({ key: " " });
     for (const command of Object.keys(built)) {
       for (const preset of ["performance1", "performance2"] as const) {
         expect(keyed(preset, command).shell, `${preset} ${command}`).toBe(false);

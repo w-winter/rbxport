@@ -43,6 +43,7 @@ describe("sanitiseSession", () => {
       rows: [{ id: "100", title: "One" }],
       count: 14,
       layout: "two",
+      deckLayout: "simple",
       subWidth: 700,
       subTreeWidth: 240,
       infoWidth: 420,

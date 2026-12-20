@@ -122,12 +122,12 @@ describe("a Performance preset's keys on this app's decks (#412)", () => {
       "301e", "301f", "3020", "3021", "3022", "3023", "3024", "3039", "303a", "303b", "3043", "3044", "3045",
       "304b", "304d", "304f", "3050", "3054", "3055", "3057", "3106", "3107", "3108", "3109", "310a", "310b", "310c", "3112", "3113", "3114", "3115", "3118", "3119", "311e",
       "311f", "3120", "3121", "3122", "3123", "3124", "3139", "313a", "313b", "3143", "3144", "3145", "314b",
-      "314d", "314f", "3150", "3154", "3155", "3157", "500a", "7003", "b129", "b12a", "b139",
+      "314d", "314f", "3150", "3154", "3155", "3157", "500a", "7003", "b04d", "b129", "b12a", "b139",
     ]);
     expect(answered.performance2?.sort()).toEqual([
       "3000", "3001", "3006", "3007", "300a", "300b", "300c", "3012", "3013", "301a", "301b", "301e", "301f", "3020", "3021", "3022", "3023",
       "304d", "304f", "3050", "3054", "3055", "307f", "308b", "30ac", "30ad", "3106", "3107", "310a", "310b", "310c", "3112", "3113", "311e",
-      "311f", "3120", "3121", "3122", "3123", "314d", "314f", "3150", "3154", "3155", "317f", "318b", "400d", "7003", "b12d", "b12e", "b139",
+      "311f", "3120", "3121", "3122", "3123", "314d", "314f", "3150", "3154", "3155", "317f", "318b", "400d", "7003", "b04d", "b12d", "b12e", "b139",
     ]);
     // Performance 1 reclaims command + O, 7, 8, 9 and 0 for Deck 2.
     expect(shell.performance1).toEqual([]);
@@ -143,9 +143,10 @@ describe("a Performance preset's keys on this app's decks (#412)", () => {
         expect(keys[binding.id] ?? binding.chord, `${preset} ${binding.label}`).toEqual({ key: "" });
       }
     }
-    // Export's spacebar and F9 do nothing in Performance 1, and Z plays.
+    // Performance 1's spacebar toggles the layout rather than playing, F9
+    // does nothing, and Z plays.
     const p1 = keyMap({ preset: "performance1", overrides: {} });
-    expect(matchBinding({ key: " " }, MAC, p1)).toBeNull();
+    expect(matchBinding({ key: " " }, MAC, p1)).toMatchObject({ action: "toggleLayout" });
     expect(matchBinding({ key: "F9" }, MAC, p1)).toBeNull();
     expect(matchBinding({ key: "z" }, MAC, p1)).toMatchObject({ action: "playPause", deck: "a" });
     expect(matchBinding({ key: "n" }, WIN, p1)).toMatchObject({ action: "playPause", deck: "b" });

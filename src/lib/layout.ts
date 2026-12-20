@@ -43,6 +43,14 @@ export function asLayout(value: unknown): PlayerLayout {
   return LAYOUTS.some((entry) => entry.id === value) ? (value as PlayerLayout) : "one";
 }
 
+/** A layout that draws a deck: where Toggle the layout goes back to from FULL BROWSER. */
+export type DeckLayout = Exclude<PlayerLayout, "browser">;
+
+/** A layout as a deck layout: FULL BROWSER, which has no deck, is 1 PLAYER. */
+export function asDeckLayout(layout: PlayerLayout): DeckLayout {
+  return layout === "browser" ? "one" : layout;
+}
+
 /**
  * Whether switching layouts hides deck B while it is on screen.
  *
