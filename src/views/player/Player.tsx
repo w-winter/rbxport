@@ -307,6 +307,9 @@ export interface PlayerProps {
    * drawn and disabled, with the same reason the menus give.
    */
   readOnly?: boolean;
+  /** Rates a track and saves its comment, as the browser does: the INFO tab's edits. */
+  onRate?: ((id: string, stars: number) => void) | undefined;
+  onComment?: ((id: string, comment: string) => void) | undefined;
   /**
    * The track was not analysed when it was loaded and is being analysed for
    * this deck now: its waveform is drawn as the analysis decodes it.
@@ -910,7 +913,7 @@ export const Player = memo(function Player({
   simple = false, waveSlot, dual = false, publishZoom, onWheelZoom,
   bars: linkedBars, onBars, jumpSize: linkedJump, onJumpSize, savedMasterTempo = false, onMasterTempo,
   publishSync, peerSync, isMaster = false, onMaster, synced = false, syncOn = synced, onSyncToggle, onStartPlaying, onMasterPlayback, onLoadedTrack,
-  leaderBpmX100 = null, onPlayingBpm, onKeyShift, onGridNudge, publishGridFollow, readOnly = false,
+  leaderBpmX100 = null, onPlayingBpm, onKeyShift, onGridNudge, publishGridFollow, readOnly = false, onRate, onComment,
   drawing = false,
 }: PlayerProps) {
   const playback = usePlayback(track?.id ?? null, deck, false, loadIntent, savedMasterTempo);
@@ -2771,7 +2774,15 @@ export const Player = memo(function Player({
               </section>
   );
 
-  const infoView = <DeckInfo track={track} details={details} />;
+  const editsInfo = track !== null && !readOnly;
+  const infoView = (
+    <DeckInfo
+      track={track}
+      details={details}
+      onRate={editsInfo && onRate ? (stars) => onRate(track.id, stars) : undefined}
+      onComment={editsInfo && onComment ? (comment) => onComment(track.id, comment) : undefined}
+    />
+  );
 
   /** The playing BPM and the tempo % that the 2 PLAYER circle, or the slider column, shows. */
   const playingBpm = <BpmReadout bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />;

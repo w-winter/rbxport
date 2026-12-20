@@ -124,3 +124,45 @@ test("a comment edited in the information panel shows on the deck's INFO tab wit
   await expect(page.getByRole("contentinfo")).toContainText("Comment saved");
   await expect(page.getByTestId("deck-info-comment")).toHaveText("B: edited in the panel");
 });
+
+test("INFO rates the loaded track and edits its comment, and the browser shows both", async ({ page }) => {
+  await load(page, "?writable=1");
+  await tab(page, "INFO").click();
+  const info = page.getByTestId("deck-info");
+  const row = page.getByRole("row").filter({ has: page.locator('[role="gridcell"][data-col="title"]') }).nth(3);
+
+  // A star rates it; the same star again clears it, as in the browser.
+  await info.getByRole("radio", { name: "4 of 5" }).click();
+  await expect(page.getByRole("contentinfo")).toContainText("Rated 4 of 5");
+  await expect(info.getByLabel("Rating 4 of 5")).toBeVisible();
+  await expect(row.locator('[data-col="rating"]').getByRole("radio", { name: "4 of 5" })).toHaveAttribute("aria-checked", "true");
+  await info.getByRole("radio", { name: "4 of 5" }).click();
+  await expect(info.getByLabel("Rating 0 of 5")).toBeVisible();
+
+  // A double click opens the comment; Enter saves it.
+  const comment = page.getByTestId("deck-info-comment");
+  await comment.dblclick();
+  const box = info.getByRole("textbox", { name: "Comment" });
+  await box.fill("drop at 2:30");
+  await box.press("Enter");
+  await expect(page.getByRole("contentinfo")).toContainText("Comment saved");
+  await expect(comment).toHaveText("drop at 2:30");
+  await expect(row.locator('[data-col="comment"]')).toHaveText("drop at 2:30");
+
+  // Escape puts it back as it was.
+  await comment.dblclick();
+  await box.fill("not this");
+  await box.press("Escape");
+  await expect(box).toHaveCount(0);
+  await expect(comment).toHaveText("drop at 2:30");
+});
+
+test("INFO is read-only where the library is", async ({ page }) => {
+  await load(page);
+  await tab(page, "INFO").click();
+  const info = page.getByTestId("deck-info");
+  await expect(info.getByLabel(/^Rating \d of 5$/)).toBeVisible();
+  await expect(info.getByRole("radio")).toHaveCount(0);
+  await page.getByTestId("deck-info-comment").dblclick();
+  await expect(info.getByRole("textbox", { name: "Comment" })).toHaveCount(0);
+});

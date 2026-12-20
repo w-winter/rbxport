@@ -35,6 +35,16 @@
   width: var(--s-deck-info-star-pitch);
 }
 .starIcon { height: var(--s-deck-info-star-h); }
+/* An editable star keeps the measured pitch, as a bare button. */
+.star {
+  flex: none;
+  width: var(--s-deck-info-star-pitch);
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+  cursor: default;
+}
 
 .color {
   height: var(--s-deck-info-color-h);
@@ -71,11 +81,28 @@
   height: auto;
   color: var(--c-text-dim);
 }
+/* The comment being typed, in the block the text fills. */
+.commentInput {
+  flex: 1;
+  min-width: 0;
+  align-self: stretch;
+  resize: none;
+  padding: 0 2px;
+  border: 0;
+  outline: 1px solid var(--c-accent);
+  background: var(--c-pad-well);
+  color: var(--c-text);
+  font: inherit;
+  line-height: var(--s-deck-info-line-h);
+}
+
 /* The comment can run to a few lines; past the block it is cut, not
    scrolled — the block is the manual's fixed height. */
 .commentText {
   flex: 1;
   min-width: 0;
+  /* A line even when empty, so there is something to double-click. */
+  min-height: var(--s-deck-info-line-h);
   overflow: hidden;
   line-height: var(--s-deck-info-line-h);
   max-height: calc(var(--s-deck-info-line-h) * 2);

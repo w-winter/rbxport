@@ -3787,6 +3787,8 @@ function AppBody() {
             onJumpSize={deckCount(layout) > 1 && dual ? setLinkedJump : setJumpA}
             savedMasterTempo={masterTempo.a}
             onMasterTempo={reportMasterTempo.a}
+            onRate={rateTrack}
+            onComment={commentTrack}
             publishSync={publishSync.a}
             {...(deckCount(layout) > 1 ? { peerSync: peerSync.a } : {})}
             isMaster={syncMaster === "a"}
@@ -3836,6 +3838,8 @@ function AppBody() {
               onJumpSize={dual ? setLinkedJump : setJumpB}
               savedMasterTempo={masterTempo.b}
               onMasterTempo={reportMasterTempo.b}
+              onRate={rateTrack}
+              onComment={commentTrack}
               publishSync={publishSync.b}
               peerSync={peerSync.b}
               isMaster={syncMaster === "b"}
