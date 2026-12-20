@@ -31,7 +31,7 @@
 }
 
 .title {
-  font-size: var(--f-size-title);
+  font-size: var(--f-size-dual-title);
   font-weight: 700;
   line-height: 20px;
   color: var(--c-text);
@@ -63,8 +63,7 @@
    the grid. */
 .right {
   display: grid;
-  /* The key shift takes what it needs under KEY SYNC. */
-  grid-template-columns: minmax(var(--s-player-dual-sync-w), max-content) var(--s-player-dual-sync-w);
+  grid-template-columns: var(--s-player-dual-sync-w) var(--s-player-dual-sync-w);
   grid-template-rows: var(--s-player-dual-sync-h) var(--s-player-dual-sync-h);
   column-gap: var(--s-player-dual-ctrl-gap);
   row-gap: var(--s-player-dual-sync-row-gap);
@@ -102,6 +101,18 @@
 .syncButton:disabled { color: var(--c-pad-label); }
 .syncButton[data-on] { background: var(--c-pad-active); color: var(--c-icon-on); }
 
+/* The key shift under KEY SYNC, in KEY SYNC's width and at the loop length's
+   size; KeyShift reads the two widths. */
+.keyCell {
+  display: flex;
+  min-width: 0;
+  font-size: var(--f-size-dual-field);
+  font-weight: 700;
+  --key-shift-w: 100%;
+  --key-reset-basis: 0;
+  --key-reset-pad: 0;
+}
+
 /* MASTER is an outlined box until this deck is the master, when it fills the
    pad blue. */
 .masterButton {
@@ -117,7 +128,7 @@
 
 /* ------------------------------------------------------- control area */
 
-/* Deck 1 reads pads, loop, CUE/PLAY, Q/MT, tempo; deck 2 reads CUE/PLAY, Q/MT,
+/* Deck 1 reads pads, loop, Q/MT/CUE/PLAY, tempo; deck 2 reads Q/MT/CUE/PLAY,
    tempo, loop, pads. The pad panel takes what the rest leave. */
 .controlArea {
   display: grid;
@@ -129,20 +140,12 @@
   background: var(--c-panel);
 }
 .controlArea[data-deck="a"] {
-  grid-template-columns: minmax(0, 1fr) auto auto auto;
-  grid-template-areas: "pads loop transport buttons";
-}
-.controlArea[data-deck="a"][data-tempo] {
-  grid-template-columns: minmax(0, 1fr) auto auto auto var(--s-player-tempo-w);
-  grid-template-areas: "pads loop transport buttons tempo";
+  grid-template-columns: minmax(0, 1fr) auto auto var(--s-dual-jog);
+  grid-template-areas: "pads loop transport tempo";
 }
 .controlArea[data-deck="b"] {
-  grid-template-columns: auto auto auto minmax(0, 1fr);
-  grid-template-areas: "transport buttons loop pads";
-}
-.controlArea[data-deck="b"][data-tempo] {
-  grid-template-columns: auto auto var(--s-player-tempo-w) auto minmax(0, 1fr);
-  grid-template-areas: "transport buttons tempo loop pads";
+  grid-template-columns: auto var(--s-dual-jog) auto minmax(0, 1fr);
+  grid-template-areas: "transport tempo loop pads";
 }
 
 /* Clipped, so a pad squeezed past its content never paints over the loop
@@ -155,16 +158,12 @@
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: var(--s-dual-control-gap);
+  gap: var(--s-dual-transport-gap);
 }
-.buttonArea {
-  grid-area: buttons;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: var(--s-dual-control-gap);
-}
-.tempoArea { grid-area: tempo; display: grid; min-height: 0; }
+/* CUE and PLAY keep the one-deck transport's measured margins otherwise. */
+.transportArea > button { margin: 0; }
+/* The circle sits in the middle of its column; the slider fills it. */
+.tempoArea { grid-area: tempo; display: grid; place-items: center; min-height: 0; }
 
 /* Every small button in the area shares a height, a face and a corner. */
 .chip,
@@ -238,6 +237,108 @@
 .jump { margin-top: var(--s-dual-cluster-gap); }
 .loopCluster .jumpSize > * { width: 100%; margin: 0; }
 
+/* -------------------------------------------------------- the BPM circle */
+
+/* A white ring with a gap at its red marker, turning with the track, round a
+   blue-edged face: rekordbox's jog display at a smaller size. */
+.jog {
+  position: relative;
+  width: var(--s-dual-jog);
+  height: var(--s-dual-jog);
+  touch-action: none;
+}
+.jog[data-draggable] { cursor: ns-resize; }
+.jogTurn { position: absolute; inset: 0; }
+.jogRing {
+  position: absolute;
+  inset: 0;
+  border-radius: 50%;
+  background: conic-gradient(from 180deg, transparent 0 10deg, var(--c-icon-on) 10deg 350deg, transparent 350deg);
+  mask: radial-gradient(farthest-side, transparent calc(100% - 4px), var(--c-black) calc(100% - 3.5px));
+}
+.jogMarker {
+  position: absolute;
+  bottom: -1px;
+  left: 50%;
+  width: 7px;
+  height: 6px;
+  margin-left: -3.5px;
+  border-radius: 1px;
+  background: var(--c-label-red);
+}
+.jogFace {
+  position: absolute;
+  inset: 7px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  border: 2px solid var(--c-pad-active);
+  border-radius: 50%;
+  background: var(--c-black);
+  color: var(--c-text);
+  font-variant-numeric: tabular-nums;
+}
+.jogBpm {
+  width: 100%;
+  font-size: var(--f-size-dual-jog-bpm);
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+/* The BPM's edit box, which is the readout's own, fits the face. */
+.jogBpm input,
+.tempoHeadBpm input { width: 100%; }
+.jogTempo {
+  display: flex;
+  align-items: baseline;
+  gap: 3px;
+  font-size: var(--f-size-dual-button);
+  white-space: nowrap;
+}
+.percent { cursor: default; }
+.jogRange {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--c-label-red);
+  font: inherit;
+  font-weight: 700;
+  cursor: default;
+}
+.jogRange:hover { color: var(--c-icon-on); }
+
+/* The slider in the circle's place: the BPM and % over the slider. */
+.tempoColumn {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-dual-cluster-gap);
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.tempoHead {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 0;
+  border-radius: 2px;
+  background: var(--c-black);
+  font-size: var(--f-size-dual-button);
+  font-variant-numeric: tabular-nums;
+}
+.tempoHeadBpm {
+  width: 100%;
+  font-size: var(--f-size-dual-tempo-bpm);
+  font-weight: 600;
+  line-height: 1;
+  text-align: center;
+}
+.tempoColumn > :last-child { flex: 1; min-height: 0; padding: 0; }
+
 /* ------------------------------------------------------------ pad panel */
 
 .padPanel {
@@ -277,17 +378,18 @@
   gap: var(--s-dual-pad-gap);
   height: 100%;
 }
+/* A cue's name is the tabs' size, so a long one shows as much as it can. */
 .hotPad {
   position: relative;
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   min-width: 0;
   padding: 0 6px 0 4px;
   border-radius: 2px;
   background: var(--c-deck-button);
   color: var(--c-text);
-  font-size: var(--f-size-sm);
+  font-size: var(--f-size-dual-button);
   cursor: default;
 }
 .hotPad:hover:not([aria-disabled]) { background: var(--c-raised); }
@@ -296,12 +398,12 @@
 .hotPad[data-drop] { outline: 1px solid var(--c-accent); outline-offset: -1px; }
 .hotLetter {
   flex: none;
-  width: 16px;
-  height: 16px;
+  width: 14px;
+  height: 14px;
   display: grid;
   place-items: center;
   border-radius: 2px;
-  font-size: var(--f-size-xs);
+  font-size: var(--f-size-dual-button);
   font-weight: 700;
   color: var(--c-pad-label);
 }
@@ -363,5 +465,4 @@
   .loopCluster { width: var(--s-dual-cluster-w-narrow); }
   .chip,
   .icon { width: var(--s-dual-chip-w-narrow); }
-  .padTab { font-size: var(--f-size-xs); }
 }

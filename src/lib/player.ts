@@ -1031,6 +1031,21 @@ export function isClick(dx: number, dy: number): boolean {
 export type TempoRange = 6 | 10 | 16 | "wide";
 export const TEMPO_RANGES: readonly TempoRange[] = [6, 10, 16, "wide"];
 
+/** The range a press on the range button moves to: ±6, ±10, ±16, WIDE and round again. */
+export function nextTempoRange(range: TempoRange): TempoRange {
+  switch (range) {
+    case 6: return 10;
+    case 10: return 16;
+    case 16: return "wide";
+    case "wide": return 6;
+  }
+}
+
+/** A range as the slider's button and the BPM circle print it. */
+export function tempoRangeLabel(range: TempoRange): string {
+  return range === "wide" ? "WIDE" : `±${range}`;
+}
+
 /** What a range's ends are, as a percentage either side of the file's speed. */
 export function tempoRangeEnds(range: TempoRange): { down: number; up: number } {
   return range === "wide" ? { down: 50, up: 100 } : { down: range, up: range };

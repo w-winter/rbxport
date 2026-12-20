@@ -1,4 +1,5 @@
-/* The two channels side by side over the crossfader. */
+/* The two channels side by side over the crossfader, one column each, as
+   rekordbox draws its mixer less the channel faders and headphone CUE. */
 .strip {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto;
@@ -19,12 +20,12 @@
 }
 
 /* One deck's channel: the gain block (readout, knob, A-GAIN) over the three
-   bands, each a knob beside its kill button. */
+   bands, each a knob over its kill button, spread down the whole column. */
 .channel {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-evenly;
+  justify-content: space-between;
   min-height: 0;
 }
 
@@ -79,19 +80,16 @@
   transform-origin: 50% 100%;
 }
 
-.bands {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-mixer-band-gap);
-}
+/* The bands are the channel's own rows, so the column spreads all four. */
+.bands { display: contents; }
 
-/* Each row is the kill button's height, so the buttons keep the capture's
-   pitch; the taller EQ knob overhangs the row's top and bottom. */
+/* The kill button under its knob is the band's label, as HIGH, MID and LOW
+   are under rekordbox's. */
 .bandRow {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  height: var(--s-mixer-band-h);
-  gap: var(--s-mixer-band-gap);
+  gap: 3px;
 }
 
 .bandRow .knob {

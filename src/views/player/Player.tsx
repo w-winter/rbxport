@@ -82,6 +82,7 @@ import {
   tempoAtMs,
   tempoAnnotations,
   type BeatGrid as TrackBeatGrid,
+  type TempoRange,
 } from "@/lib/player";
 import { type DeckLoop, usePlayback } from "@/store/usePlayback";
 import { usePreferences, usePreferencesContext, useTooltip } from "@/store/usePreferences";
@@ -123,8 +124,8 @@ import { jumpHead } from "./beatJump";
 import { JumpButton } from "./JumpButton";
 import { DeckInfo } from "./DeckInfo";
 import {
-  DualControlArea, DualDeckButtons, DualHead, DualHotCuePads, DualLoopCluster, DualPadPanel,
-  type PadView,
+  DualControlArea, DualDeckButtons, DualHead, DualHotCuePads, DualLoopCluster, DualPadPanel, DualTempoSlider,
+  JOG_DEGREES_PER_SECOND, JogDisplay, TempoPercent, type PadView,
 } from "./DualDeck";
 import { READ_ONLY_REASON, useMemoryCues } from "./useMemoryCues";
 import { type DeckLoopRange, useHotCues } from "./useHotCues";
@@ -1160,6 +1161,8 @@ export const Player = memo(function Player({
   /** The anchor the layer is actually showing, so the slide never leads it. */
   const drawn = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
+  /** The 2 PLAYER BPM circle's marker, turned by the frame loop. */
+  const jogMarker = useRef<HTMLSpanElement>(null);
 
   // Bumped when the track's analysis is rewritten — a phrase edit, or a
   // re-analysis — so the strip is read again.
@@ -1257,6 +1260,7 @@ export const Player = memo(function Player({
         overviewHead.current.style.transform = `translateX(${simple ? ox : snapOffset(ox, ratio)}px)`;
       }
       if (scrubFill.current) scrubFill.current.style.transform = `scaleX(${Math.max(0, at)})`;
+      if (jogMarker.current) jogMarker.current.style.rotate = `${(seconds * JOG_DEGREES_PER_SECOND) % 360}deg`;
       // The detail head does not move at all: the layer under it does, by a
       // transform on the compositor rather than a redraw. Redrawing the canvas
       // from React state stepped it at the tick rate — ten times a second,
@@ -2147,6 +2151,8 @@ export const Player = memo(function Player({
   }, [gridEditor.nudging, nudgePreview, savedGrid]);
 
   const [tempoResetLocked, setTempoResetLocked] = useState(true);
+  /** The tempo slider's range, which the 2 PLAYER BPM circle reads and changes too. */
+  const [tempoRange, setTempoRange] = useState<TempoRange>(6);
 
   /** RST: the file's own speed, and no longer following anything. */
   const resetTempo = useCallback(() => {
@@ -2167,6 +2173,12 @@ export const Player = memo(function Player({
     setTempoResetLocked(false);
     playback.setTempo(bpm * 100 / bpmX100);
   }, [bpmX100, synced, onSyncToggle, playback]);
+
+  /** A drag on the 2 PLAYER BPM circle. The circle has no RESET to unlock the tempo with, so the drag unlocks it. */
+  const dragTempo = useCallback((tempo: number) => {
+    setTempoResetLocked(false);
+    playback.setTempo(tempo);
+  }, [playback]);
 
   /*
    * The deck's keys, from rekordbox's own Export key map — see `shortcuts.ts`.
@@ -2745,10 +2757,13 @@ export const Player = memo(function Player({
 
   const infoView = <DeckInfo track={track} details={details} />;
 
+  /** The playing BPM and the tempo % that the 2 PLAYER circle, or the slider column, shows. */
+  const playingBpm = <BpmReadout bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />;
+  const tempoPercent = <TempoPercent tempo={playback.tempo} onReset={resetTempo} />;
   const tempoSlider = (
     <TempoSlider tempo={playback.tempo} onTempo={playback.setTempo}
-      idle={playback.idle} synced={synced} masterTempo={playback.masterTempo}
-      onMasterTempo={playback.setMasterTempo} onReset={resetTempo}
+      range={tempoRange} onRange={setTempoRange} idle={playback.idle} synced={synced}
+      masterTempo={dual ? null : { on: playback.masterTempo, onChange: playback.setMasterTempo }} onReset={resetTempo}
       resetLocked={tempoResetLocked} onUnlock={() => setTempoResetLocked(false)} />
   );
 
@@ -2944,7 +2959,7 @@ export const Player = memo(function Player({
             positionSource={playback}
             total={total}
             sleeve={sleeve}
-            bpm={<BpmReadout bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />}
+            bpm={formatBpm(bpmX100)}
             keyControl={<KeyShift musicalKey={track ? formatKey(track.key, viewPrefs.keyDisplay) : ""}
               shift={playback.keyShift} disabled={playback.idle || !playback.shiftsKey} onChange={playback.setKeyShift} />}
             onBeatSync={beatSync}
@@ -3032,15 +3047,29 @@ export const Player = memo(function Player({
             deck={deck}
             pads={<DualPadPanel view={padView} onView={choosePadView}>{padContent}</DualPadPanel>}
             loop={<DualLoopCluster loop={dualLoop} jumps={jumpButtons} jumpSize={beatSize} />}
-            transport={<>{cueButton}{playButton}</>}
-            buttons={<DualDeckButtons
-              quantize={quantize}
-              onQuantize={runQuantize}
-              masterTempo={viewPrefs.tempoSlider ? null : {
-                on: playback.masterTempo, disabled: playback.idle, onToggle: () => playback.setMasterTempo(!playback.masterTempo),
-              }}
-            />}
-            tempo={viewPrefs.tempoSlider ? tempoSlider : null}
+            transport={<>
+              <DualDeckButtons
+                quantize={quantize}
+                onQuantize={runQuantize}
+                masterTempo={{
+                  on: playback.masterTempo, disabled: playback.idle, onToggle: () => playback.setMasterTempo(!playback.masterTempo),
+                }}
+              />
+              {cueButton}
+              {playButton}
+            </>}
+            tempo={viewPrefs.tempoSlider
+              ? <DualTempoSlider bpm={playingBpm} percent={tempoPercent} slider={tempoSlider} />
+              : <JogDisplay
+                  bpm={playingBpm}
+                  percent={tempoPercent}
+                  tempo={playback.tempo}
+                  range={tempoRange}
+                  onRange={setTempoRange}
+                  playing={playback.playing}
+                  marker={jogMarker}
+                  onDrag={playback.idle || synced ? null : dragTempo}
+                />}
           />
         ) : null}
 

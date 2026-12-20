@@ -333,9 +333,10 @@ test("the player carries the controls a deck has", async ({ page }) => {
   await expect(player.getByRole("tab", { name: "INFO" })).toBeVisible();
 });
 
-test("the mixer's channels sit side by side, over a crossfader that runs across", async ({ page }) => {
-  // The kill buttons keep the two-player capture's size and pitch: 36x15 on
-  // a 20pt pitch, with a column of EQ knobs beside them.
+test("the mixer's channels are two columns, each knob over its label, over a crossfader that runs across", async ({ page }) => {
+  // rekordbox's mixer less its channel faders and headphone CUE: TRIM, HIGH,
+  // MID and LOW down each channel, each label under its knob. The kill
+  // buttons are those labels, at the two-player capture's 36x15.
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
   const mixer = page.getByRole("group", { name: "Mixer" });
@@ -347,21 +348,36 @@ test("the mixer's channels sit side by side, over a crossfader that runs across"
   };
   expect((await bounds(mixer)).width).toBeCloseTo(await token(page, "--s-dual-mixer-w"), 0);
 
-  const highA = await bounds(mixer.getByRole("button", { name: "HIGH" }).first());
-  const highB = await bounds(mixer.getByRole("button", { name: "HIGH" }).last());
-  const midA = await bounds(mixer.getByRole("button", { name: "MID" }).first());
-  const lowA = await bounds(mixer.getByRole("button", { name: "LOW" }).first());
+  const bands = ["HIGH", "MID", "LOW"] as const;
+  const killA = await Promise.all(bands.map((name) => bounds(mixer.getByRole("button", { name }).first())));
+  const killB = await Promise.all(bands.map((name) => bounds(mixer.getByRole("button", { name }).last())));
+  const knobA = await Promise.all(bands.map((name) => bounds(mixer.locator(`[aria-label="Deck A ${name.toLowerCase()} EQ"]`))));
+  const [highA, midA, lowA] = killA;
+  if (!highA || !midA || !lowA) throw new Error("a band is missing");
   expect(highA.width).toBeCloseTo(await token(page, "--s-mixer-band-w"), 0);
   expect(highA.height).toBeCloseTo(await token(page, "--s-mixer-band-h"), 0);
-  const pitch = await token(page, "--s-mixer-band-h") + await token(page, "--s-mixer-band-gap");
-  expect(midA.y - highA.y).toBeCloseTo(pitch, 0);
+  knobA.forEach((knob, band) => {
+    const label = killA[band];
+    if (!label) throw new Error("a band is missing");
+    expect(knob.x + knob.width / 2).toBeCloseTo(label.x + label.width / 2, 0);
+    expect(knob.y + knob.height).toBeLessThanOrEqual(label.y);
+  });
+  expect(midA.y).toBeGreaterThan(highA.y + highA.height);
+  expect(lowA.y).toBeGreaterThan(midA.y + midA.height);
   // Deck A's channel on the left, deck B's on the right, level with it.
-  expect(highB.y).toBeCloseTo(highA.y, 0);
-  expect(highB.x).toBeGreaterThan(highA.x + highA.width);
+  killB.forEach((label, band) => {
+    const same = killA[band];
+    if (!same) throw new Error("a band is missing");
+    expect(label.y).toBeCloseTo(same.y, 0);
+    expect(label.x).toBeGreaterThan(same.x + same.width);
+  });
 
+  // The crossfader runs across under LOW, with no fader-sized gap left
+  // between them: the bands spread down the column instead.
   const fader = await bounds(mixer.getByRole("slider", { name: "Crossfader" }));
   expect(fader.width).toBeGreaterThan(fader.height);
   expect(fader.y).toBeGreaterThan(lowA.y + lowA.height);
+  expect(fader.y - (lowA.y + lowA.height)).toBeLessThan(midA.y - highA.y);
 });
 
 test("both decks read the same way up, and draw their waveforms upright", async ({ page }) => {

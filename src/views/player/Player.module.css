@@ -215,6 +215,8 @@
   height: 100%;
 }
 .memoryView > .cueList { overflow: auto; }
+/* A memory cue's name is the pad panel tabs' size, as a hot cue pad's is. */
+.memoryView .cueRow { font-size: var(--f-size-dual-button); }
 
 .main {
   position: relative;

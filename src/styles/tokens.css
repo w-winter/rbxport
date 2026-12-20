@@ -294,10 +294,12 @@
      rekordbox 7 screenshot rather than measured. */
   --s-dual-wave-h: 140px; /* both detail waveforms, stacked across the window above the decks */
   --s-dual-wave-tools-w: 30px; /* the zoom and DUAL CONTROL column at the waveforms' left */
-  --s-dual-mixer-w: 172px; /* the mixer between the decks: two channels side by side */
+  --s-dual-mixer-w: 108px; /* the mixer between the decks, one column a channel: rekordbox's measures 107pt in the user's 2026-12-20 screenshot */
   --s-dual-head-h: 46px; /* a deck's title row */
   --s-dual-overview-h: 40px; /* a deck's overview band, vocal strip and position bar included */
-  --s-dual-control-gap: 10px; /* between the control area's columns, and down CUE/PLAY and Q/MT */
+  --s-dual-control-gap: 10px; /* between the control area's columns */
+  --s-dual-transport-gap: 6px; /* down Q, MT, CUE and PLAY, four controls in the control area's height */
+  --s-dual-jog: 84px; /* the BPM circle's diameter, and the width of the tempo slider that takes its place */
   --s-dual-control-pad: 6px 8px 8px; /* the control area's inset from the deck's edges */
   --s-dual-btn-h: 22px; /* the control area's small buttons */
   --s-dual-chip-w: 36px; /* Q, MT, AU, MA and the loop buttons */
@@ -615,6 +617,9 @@
   --f-size-dual-button: 9px; /* the 2-player capture docs/screenshots (Screenshot 2026-09-08 at 3.00.12 PM, rekordbox 7.2.11, 2x, both decks loaded; window x 0..1920pt, the pair y 56..477): the control row's and title row's buttons: MEMORY's cap height 6.5 (y 173.5..180) and KEY SYNC's the same, which Arial gives at 9px; bold, MEMORY 39.5 wide where Arial Bold 9px gives 40.5 */
   --f-size-dual-field: 11px; /* the 2-player capture docs/screenshots (Screenshot 2026-09-08 at 3.00.12 PM, rekordbox 7.2.11, 2x, both decks loaded; window x 0..1920pt, the pair y 56..477): the loop length and tempo fields: '2' and '128.00' with an 8pt digit height (y 172.5..180.5), Arial at 11px */
   --f-size-dual-readout: 12.5px; /* the 2-player capture docs/screenshots (Screenshot 2026-09-08 at 3.00.12 PM, rekordbox 7.2.11, 2x, both decks loaded; window x 0..1920pt, the pair y 56..477): the title row's times, key and BPM: a 9.5pt digit height says 13px and '128.00' at 36.5 wide says 12px; the times are narrower still than Arial at either. Between the two, and [OBS] the face may not be Arial */
+  --f-size-dual-title: 16px; /* the 2 PLAYER track title: rekordbox's measures 94% of the width of the 17px one in the user's 2026-12-20 screenshots */
+  --f-size-dual-jog-bpm: 17px; /* the playing BPM in the 2 PLAYER circle */
+  --f-size-dual-tempo-bpm: 15px; /* the playing BPM over the 2 PLAYER tempo slider */
   --f-size-pref-window-title: 14px; /* measured from the Preferences captures docs/screenshots (rekordbox 7.2.11, 2x, 9.46.53 to 9.49.51 PM): 'Preferences' in the title bar: a 20 capture px cap; bold */
   --f-size-pref-title: 18px; /* measured from the Preferences captures docs/screenshots (rekordbox 7.2.11, 2x, 9.46.53 to 9.49.51 PM): a section title (Language): a 25 capture px cap; bold */
   --f-size-pref-sub: 16px; /* measured from the Preferences captures docs/screenshots (rekordbox 7.2.11, 2x, 9.46.53 to 9.49.51 PM): a sub-heading (FontSize): a 23 capture px cap; bold */

@@ -5,19 +5,22 @@
  * mixer and a CDJ side by side: both detail waveforms run the window's width
  * above the decks (the shell draws that band), and under it each deck is a
  * title row, its overview and phrase bar, and a control area. The control
- * area reads CUE and PLAY, then Q and MT, the way a CDJ does on both decks,
- * with the loop controls and the pad panel on the deck's outer side: deck 1's
- * on its left, deck 2's on its right.
+ * area reads Q, MT, CUE and PLAY down one column, then the BPM circle or the
+ * tempo slider in its place, the same way on both decks as on two CDJs, with
+ * the loop controls and the pad panel on the deck's outer side: deck 1's on
+ * its left, deck 2's on its right.
  *
  * `Player` still owns the deck: the engine, the cues, the frame loop and the
  * keys. These are the pieces it draws when it is told `dual`, given the values
  * and the controls it already holds.
  */
-import { memo, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
+import { memo, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
 
 import type { Cue, DeckId, RowDto } from "@/ipc/types";
 import { LoopInIcon, LoopOutIcon, MagnifierMinusIcon, MagnifierPlusIcon } from "@/components/icons";
-import { LOOP_BEATS_MAX, LOOP_BEATS_MIN, loopBeatsLabel } from "@/lib/player";
+import {
+  faderToTempo, LOOP_BEATS_MAX, LOOP_BEATS_MIN, loopBeatsLabel, nextTempoRange, tempoRangeLabel, tempoToFader, type TempoRange,
+} from "@/lib/player";
 import styles from "./DualDeck.module.css";
 import { TimeReadouts, type PositionSource } from "./TimeReadouts";
 import type { HotCueActions } from "./useHotCues";
@@ -30,8 +33,8 @@ export interface DualHeadProps {
   total: number;
   /** The sleeve button, which `Player` builds because it owns load and eject. */
   sleeve: ReactNode;
-  /** The BPM, edited by a double click: `BpmReadout`. */
-  bpm: ReactNode;
+  /** The track's own BPM, printed; the playing BPM, which a double click edits, is the circle's. */
+  bpm: string;
   keyControl: ReactNode;
   /**
    * BEAT SYNC: pull this deck to the master. The master's own can be lit as
@@ -69,7 +72,7 @@ export const DualHead = memo(function DualHead({
           </span>
           {track ? (
             <div className={styles.readouts}>
-              {bpm}
+              <span data-testid="player-track-bpm">{bpm}</span>
               <TimeReadouts source={positionSource} total={total} classes={styles} />
             </div>
           ) : null}
@@ -105,7 +108,7 @@ export const DualHead = memo(function DualHead({
         >
           BEAT SYNC
         </button>
-        {keyControl}
+        <div className={styles.keyCell}>{keyControl}</div>
         <button
           type="button"
           className={styles.masterButton}
@@ -128,29 +131,21 @@ export interface DualControlAreaProps {
   pads: ReactNode;
   /** The loop and beat jump controls: `DualLoopCluster`. */
   loop: ReactNode;
-  /** CUE over PLAY. */
+  /** Q, MT, CUE and PLAY, top to bottom. */
   transport: ReactNode;
-  /** Q and MT. */
-  buttons: ReactNode;
-  /** The tempo slider, while Display Tempo slider is on; null takes its column away. */
-  tempo: ReactNode | null;
+  /** `JogDisplay`, or `DualTempoSlider` while Display Tempo slider is on: both take the same width. */
+  tempo: ReactNode;
 }
 
-export function DualControlArea({ deck, pads, loop, transport, buttons, tempo }: DualControlAreaProps) {
+export function DualControlArea({ deck, pads, loop, transport, tempo }: DualControlAreaProps) {
   return (
-    <div
-      className={styles.controlArea}
-      data-deck={deck}
-      data-tempo={tempo === null ? undefined : ""}
-      data-testid="player-controls"
-    >
+    <div className={styles.controlArea} data-deck={deck} data-testid="player-controls">
       <div className={styles.padsArea}>{pads}</div>
       <div className={styles.loopArea}>{loop}</div>
       <div className={styles.transportArea} role="group" aria-label={deck === "b" ? "Deck B transport" : "Deck A transport"}>
         {transport}
       </div>
-      <div className={styles.buttonArea}>{buttons}</div>
-      {tempo === null ? null : <div className={styles.tempoArea}>{tempo}</div>}
+      <div className={styles.tempoArea}>{tempo}</div>
     </div>
   );
 }
@@ -352,13 +347,13 @@ function PadClear({ letter, onClear }: { letter: string; onClear: () => void }) 
 }
 
 /**
- * Q and MT, right of CUE and PLAY. `masterTempo` is null while the tempo
- * slider is showing, which carries its own MASTER TEMPO beside this column.
+ * Q over MT, at the top of the column CUE and PLAY finish. MT is here with
+ * the tempo slider showing as well: the 2 PLAYER slider has no MASTER TEMPO.
  */
 export function DualDeckButtons({ quantize, onQuantize, masterTempo }: {
   quantize: boolean;
   onQuantize: () => void;
-  masterTempo: { on: boolean; disabled: boolean; onToggle: () => void } | null;
+  masterTempo: { on: boolean; disabled: boolean; onToggle: () => void };
 }) {
   return (
     <>
@@ -372,20 +367,131 @@ export function DualDeckButtons({ quantize, onQuantize, masterTempo }: {
       >
         Q
       </button>
-      {masterTempo ? (
-        <button
-          type="button"
-          className={styles.chip}
-          aria-label="Master tempo"
-          aria-pressed={masterTempo.on}
-          data-on={masterTempo.on ? "" : undefined}
-          disabled={masterTempo.disabled}
-          onClick={masterTempo.onToggle}
-        >
-          MT
-        </button>
-      ) : null}
+      <button
+        type="button"
+        className={styles.chip}
+        aria-label="Master tempo"
+        aria-pressed={masterTempo.on}
+        data-on={masterTempo.on ? "" : undefined}
+        disabled={masterTempo.disabled}
+        onClick={masterTempo.onToggle}
+      >
+        MT
+      </button>
     </>
+  );
+}
+
+/** How far a CDJ's platter turns in a second at 33⅓ rpm: one turn every 1.8 s. */
+export const JOG_DEGREES_PER_SECOND = 200;
+
+/** How far a drag on the circle moves the tempo from one end of its range to the other. */
+const JOG_DRAG_TRAVEL_PX = 120;
+/** How far a press moves before it is a drag, so a click or a double click never moves the tempo. */
+const JOG_DRAG_START_PX = 3;
+
+/** The tempo as the circle prints it: "0.00%", or signed to the hundredth of a percent. */
+function tempoPercent(tempo: number): string {
+  const hundredths = Math.round((tempo - 1) * 10_000);
+  if (hundredths === 0) return "0.00%";
+  return `${hundredths > 0 ? "+" : "-"}${(Math.abs(hundredths) / 100).toFixed(2)}%`;
+}
+
+/** The tempo %, which a double click sets back to 0%, and so the BPM back to the track's own. */
+export function TempoPercent({ tempo, onReset }: { tempo: number; onReset: () => void }) {
+  const tip = useTooltip();
+  return (
+    <span className={styles.percent} data-testid="player-tempo-percent"
+      title={tip("Double-click to reset the tempo to 0%")} onDoubleClick={onReset}>
+      {tempoPercent(tempo)}
+    </span>
+  );
+}
+
+export interface JogDisplayProps {
+  /** The playing BPM, which a double click edits: `BpmReadout`. */
+  bpm: ReactNode;
+  /** `TempoPercent`. */
+  percent: ReactNode;
+  tempo: number;
+  range: TempoRange;
+  onRange: (range: TempoRange) => void;
+  playing: boolean;
+  /** The ring the frame loop turns with the track's position. */
+  marker: Ref<HTMLSpanElement>;
+  /** Takes the tempo a drag on the circle sets; null while the tempo is not the deck's to set. */
+  onDrag: ((tempo: number) => void) | null;
+}
+
+/**
+ * The BPM circle, after rekordbox's jog display: the playing BPM over the
+ * tempo % and the range, inside a ring whose red marker turns with the
+ * track. A vertical drag on it moves the tempo through the range, down
+ * faster as on a CDJ, without showing a fader.
+ *
+ * The pointer is captured only once a press has moved past
+ * `JOG_DRAG_START_PX`, so a double click still reaches the BPM and the %.
+ */
+export function JogDisplay({ bpm, percent, tempo, range, onRange, playing, marker, onDrag }: JogDisplayProps) {
+  const tip = useTooltip();
+  /** The press that may become a drag: where it began, and the fader position then. */
+  const press = useRef<{ y: number; at: number } | null>(null);
+  return (
+    <div
+      className={styles.jog}
+      role="group"
+      aria-label="Tempo"
+      data-playing={playing || undefined}
+      data-draggable={onDrag ? "" : undefined}
+      onPointerDown={(event) => {
+        if (onDrag === null || event.button !== 0 || event.target instanceof HTMLInputElement) return;
+        press.current = { y: event.clientY, at: tempoToFader(tempo, range) };
+      }}
+      onPointerMove={(event) => {
+        const held = press.current;
+        if (held === null || onDrag === null) return;
+        if ((event.buttons & 1) === 0) {
+          press.current = null;
+          return;
+        }
+        const travel = event.clientY - held.y;
+        if (!event.currentTarget.hasPointerCapture(event.pointerId)) {
+          if (Math.abs(travel) < JOG_DRAG_START_PX) return;
+          event.currentTarget.setPointerCapture(event.pointerId);
+        }
+        onDrag(faderToTempo(held.at + (travel / JOG_DRAG_TRAVEL_PX) * 2, range));
+      }}
+      onPointerUp={() => { press.current = null; }}
+      onPointerCancel={() => { press.current = null; }}
+    >
+      <span ref={marker} className={styles.jogTurn} aria-hidden>
+        <span className={styles.jogRing} />
+        <span className={styles.jogMarker} />
+      </span>
+      <div className={styles.jogFace}>
+        <span className={styles.jogBpm}>{bpm}</span>
+        <span className={styles.jogTempo}>
+          {percent}
+          <button type="button" className={styles.jogRange} aria-label="Tempo range"
+            title={tip("Change the tempo range")} onClick={() => onRange(nextTempoRange(range))}>
+            {tempoRangeLabel(range)}
+          </button>
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/** The tempo slider in the circle's place, with the playing BPM and the tempo % over it. */
+export function DualTempoSlider({ bpm, percent, slider }: { bpm: ReactNode; percent: ReactNode; slider: ReactNode }) {
+  return (
+    <div className={styles.tempoColumn}>
+      <div className={styles.tempoHead}>
+        <span className={styles.tempoHeadBpm}>{bpm}</span>
+        {percent}
+      </div>
+      {slider}
+    </div>
   );
 }
 

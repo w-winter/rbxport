@@ -3,8 +3,9 @@
  * detail waveforms across the top, deck A's over deck B's, with one zoom
  * cluster at their left; under them deck A, the mixer and deck B side by
  * side, a CDJ, a mixer and a CDJ. Each deck is a title row, its overview and
- * phrase bar, and a control area that reads CUE/PLAY then Q/MT like a CDJ,
- * with the loop controls and the pad panel on the deck's outer side.
+ * phrase bar, and a control area that reads Q, MT, CUE and PLAY down one
+ * column, then the BPM circle or the tempo slider in its place, with the loop
+ * controls and the pad panel on the deck's outer side.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -137,27 +138,37 @@ test("the waveforms run across the top, and the decks sit either side of the mix
   }
 });
 
-test("each deck reads CUE/PLAY then Q/MT like a CDJ, with its loop and pads on its outer side", async ({ page }) => {
+test("each deck reads Q, MT, CUE and PLAY down one column, then the BPM circle, with its loop and pads on its outer side", async ({ page }) => {
   const { a, b } = await twoPlayer(page, "?writable=1");
-  const x = async (deck: Locator, name: string) => (await box(deck.getByRole("button", { name, exact: true }))).x;
   const xOf = async (deck: Locator) => ({
     pads: (await box(deck.getByRole("tablist", { name: "Pad panel" }))).x,
     loop: (await box(deck.getByRole("group", { name: "Beat loop length" }))).x,
-    cue: await x(deck, "Cue"),
-    q: await x(deck, "Quantize"),
+    cue: (await box(deck.getByRole("button", { name: "Cue", exact: true }))).x,
+    circle: (await box(deck.getByRole("group", { name: "Tempo", exact: true }))).x,
   });
   const one = await xOf(a);
-  expect([one.pads, one.loop, one.cue, one.q]).toEqual([...[one.pads, one.loop, one.cue, one.q]].sort((p, q) => p - q));
+  expect([one.pads, one.loop, one.cue, one.circle]).toEqual([...[one.pads, one.loop, one.cue, one.circle]].sort((p, q) => p - q));
   const two = await xOf(b);
-  expect([two.cue, two.q, two.loop, two.pads]).toEqual([...[two.cue, two.q, two.loop, two.pads]].sort((p, q) => p - q));
+  expect([two.cue, two.circle, two.loop, two.pads]).toEqual([...[two.cue, two.circle, two.loop, two.pads]].sort((p, q) => p - q));
 
   for (const deck of [a, b]) {
-    // CUE over PLAY; the BPM in the title row.
-    expect((await box(deck.getByRole("button", { name: "Cue", exact: true }))).y)
-      .toBeLessThan((await box(deck.getByRole("button", { name: /^(Play|Pause)$/ }))).y);
-    const bpm = deck.getByTestId("player-head-row").getByTestId("player-bpm");
-    await expect(bpm).toHaveText(/^\d+\.\d\d$/);
-    await expect(deck.getByRole("button", { name: "Master tempo" })).toBeVisible();
+    // Q, MT, CUE and PLAY top to bottom, centred on one column.
+    const column = await Promise.all(["Quantize", "Master tempo", "Cue"].map((name) => box(deck.getByRole("button", { name, exact: true })))
+      .concat(box(deck.getByRole("button", { name: /^(Play|Pause)$/ }))));
+    const centres = column.map((b) => b.x + b.width / 2);
+    for (const centre of centres) expect(centre).toBeCloseTo(centres[0] ?? 0, 0);
+    expect(column.map((b) => b.y)).toEqual(column.map((b) => b.y).sort((p, q) => p - q));
+
+    // The title row prints the track's own BPM and does not edit it; the
+    // circle holds the playing BPM, which does, and the tempo %.
+    const trackBpm = deck.getByTestId("player-track-bpm");
+    await expect(trackBpm).toHaveText(/^\d+\.\d\d$/);
+    await trackBpm.dblclick();
+    await expect(deck.getByRole("textbox", { name: "Player tempo in BPM" })).toHaveCount(0);
+    const circle = deck.getByRole("group", { name: "Tempo", exact: true });
+    await expect(circle.getByTestId("player-bpm")).toHaveText(await trackBpm.innerText());
+    await expect(circle.getByTestId("player-tempo-percent")).toHaveText("0.00%");
+    await expect(circle.getByRole("button", { name: "Tempo range" })).toHaveText("±6");
 
     // The pads: A to D down the first column, E to H down the second.
     const pad = (letter: string) => box(deck.getByRole("button", { name: `Hot cue ${letter}`, exact: true }));
@@ -184,12 +195,69 @@ test("each deck reads CUE/PLAY then Q/MT like a CDJ, with its loop and pads on i
   }
 });
 
-test("Display Tempo slider gives each deck a column right of Q, and covers nothing", async ({ page }) => {
+test("a vertical drag on the BPM circle moves the tempo through its range, down faster, with no fader", async ({ page }) => {
+  const { a } = await twoPlayer(page);
+  const circle = a.getByRole("group", { name: "Tempo", exact: true });
+  const percent = circle.getByTestId("player-tempo-percent");
+  const drag = async (pixels: number) => {
+    const at = await box(circle);
+    const [x, y] = [at.x + at.width / 2, at.y + at.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x, y + pixels / 2, { steps: 4 });
+    await page.mouse.move(x, y + pixels, { steps: 4 });
+    // The circle is the control: no fader opens beside it.
+    await expect(page.getByRole("slider", { name: "Tempo" })).toHaveCount(0);
+    await page.mouse.up();
+  };
+
+  // 120pt covers the range end to end, so a quarter of that is half of ±6.
+  await drag(30);
+  await expect(percent).toHaveText("+3.00%");
+  await drag(-60);
+  await expect(percent).toHaveText("-3.00%");
+  // A wider range moves further for the same drag.
+  await circle.getByRole("button", { name: "Tempo range" }).click();
+  await expect(circle.getByRole("button", { name: "Tempo range" })).toHaveText("±10");
+  await drag(30);
+  await expect(percent).toHaveText("+2.00%");
+});
+
+test("a double click on the circle's BPM types the playing BPM, and one on its % sets the tempo back to 0%", async ({ page }) => {
+  const { a } = await twoPlayer(page);
+  const circle = a.getByRole("group", { name: "Tempo", exact: true });
+  const trackBpm = Number(await a.getByTestId("player-track-bpm").innerText());
+  await circle.getByTestId("player-bpm").dblclick();
+  const input = circle.getByRole("textbox", { name: "Player tempo in BPM" });
+  await input.fill((trackBpm * 1.05).toFixed(2));
+  await input.press("Enter");
+  await expect(circle.getByTestId("player-tempo-percent")).toHaveText("+5.00%");
+  await expect(circle.getByTestId("player-bpm")).toHaveText((trackBpm * 1.05).toFixed(2));
+  // The title row keeps the track's own BPM.
+  await expect(a.getByTestId("player-track-bpm")).toHaveText(trackBpm.toFixed(2));
+
+  await circle.getByTestId("player-tempo-percent").dblclick();
+  await expect(circle.getByTestId("player-tempo-percent")).toHaveText("0.00%");
+  await expect(circle.getByTestId("player-bpm")).toHaveText(trackBpm.toFixed(2));
+});
+
+test("the BPM circle's marker turns while the deck plays", async ({ page }) => {
+  const { a } = await twoPlayer(page);
+  const angle = () => a.locator("[class*='jogTurn']").evaluate((el) => el.style.rotate);
+  const before = await angle();
+  await a.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(angle).not.toBe(before);
+});
+
+test("Display Tempo slider puts the slider in the circle's place, under the BPM and %, and covers nothing", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("rbl.preferences", JSON.stringify({ view: { tempoSlider: true } })));
   const { a, b } = await twoPlayer(page);
   const overlaps = (p: Box, q: Box) => p.x < right(q) && q.x < right(p) && p.y < bottom(q) && q.y < bottom(p);
   for (const deck of [a, b]) {
-    const slider = await box(deck.getByRole("complementary", { name: "Tempo slider" }));
+    await expect(deck.getByRole("group", { name: "Tempo", exact: true })).toHaveCount(0);
+    const sliderPanel = deck.getByRole("complementary", { name: "Tempo slider" });
+    const slider = await box(sliderPanel);
+    expect(slider.width).toBeCloseTo(await token(page, "--s-dual-jog"), 0);
     const q = await box(deck.getByRole("button", { name: "Quantize" }));
     expect(slider.x).toBeGreaterThanOrEqual(right(q));
     for (const other of [
@@ -198,8 +266,12 @@ test("Display Tempo slider gives each deck a column right of Q, and covers nothi
     ]) {
       expect(overlaps(slider, other)).toBe(false);
     }
-    // The slider's own MASTER TEMPO stands in for the column's MT.
+    // The playing BPM and the % over the slider.
+    expect(bottom(await box(deck.getByTestId("player-bpm")))).toBeLessThanOrEqual(slider.y);
+    await expect(deck.getByTestId("player-tempo-percent")).toHaveText("0.00%");
+    // MT stays in the transport column; the slider has no MASTER TEMPO of its own.
     await expect(deck.getByRole("button", { name: "Master tempo" })).toHaveCount(1);
+    await expect(sliderPanel.getByRole("button", { name: "Master tempo" })).toHaveCount(0);
     // The pads keep room for a cue's name even with the slider showing.
     expect((await box(deck.getByRole("button", { name: "Hot cue A", exact: true }))).width).toBeGreaterThanOrEqual(100);
   }

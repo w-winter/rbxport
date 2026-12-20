@@ -1,21 +1,25 @@
 import { useState } from "react";
 import { createPortal } from "react-dom";
-import { faderToTempo, TEMPO_RANGES, tempoRangeEnds, tempoToFader, type TempoRange } from "@/lib/player";
+import { faderToTempo, nextTempoRange, tempoRangeEnds, tempoRangeLabel, tempoToFader, type TempoRange } from "@/lib/player";
 import styles from "./TempoField.module.css";
 
-/** A CDJ fader: down increases tempo, and the midpoint is always unity. */
-export function TempoSlider({ tempo, onTempo, idle, synced, masterTempo, onMasterTempo, onReset, resetLocked, onUnlock }: {
+/**
+ * A CDJ fader: down increases tempo, and the midpoint is always unity. The
+ * range is the deck's, which the 2 PLAYER BPM circle shares.
+ */
+export function TempoSlider({ tempo, onTempo, range, onRange, idle, synced, masterTempo, onReset, resetLocked, onUnlock }: {
   tempo: number;
   onTempo: (tempo: number) => void;
+  range: TempoRange;
+  onRange: (range: TempoRange) => void;
   idle: boolean;
   synced: boolean;
-  masterTempo: boolean;
-  onMasterTempo: (on: boolean) => void;
+  /** MASTER TEMPO under the range; null leaves it out, as 2 PLAYER does, which has MT beside CUE. */
+  masterTempo: { on: boolean; onChange: (on: boolean) => void } | null;
   onReset: () => void;
   resetLocked: boolean;
   onUnlock: () => void;
 }) {
-  const [range, setRange] = useState<TempoRange>(6);
   const [cursor, setCursor] = useState<{ x: number; y: number; tempo: number } | null>(null);
   const ends = tempoRangeEnds(range);
   const disabled = idle || synced || resetLocked;
@@ -27,12 +31,13 @@ export function TempoSlider({ tempo, onTempo, idle, synced, masterTempo, onMaste
   };
   return (
     <aside className={styles.sideSlider} aria-label="Tempo slider">
-      <button className={styles.range} aria-label="Tempo range"
-        onClick={() => setRange(TEMPO_RANGES[(TEMPO_RANGES.indexOf(range) + 1) % TEMPO_RANGES.length]!)}>
-        {range === "wide" ? "WIDE" : `±${range}`}
+      <button className={styles.range} aria-label="Tempo range" onClick={() => onRange(nextTempoRange(range))}>
+        {tempoRangeLabel(range)}
       </button>
-      <button className={styles.range} aria-label="Master tempo" aria-pressed={masterTempo}
-        data-on={masterTempo ? "" : undefined} disabled={idle} onClick={() => onMasterTempo(!masterTempo)}>MASTER TEMPO</button>
+      {masterTempo ? (
+        <button className={styles.range} aria-label="Master tempo" aria-pressed={masterTempo.on}
+          data-on={masterTempo.on ? "" : undefined} disabled={idle} onClick={() => masterTempo.onChange(!masterTempo.on)}>MASTER TEMPO</button>
+      ) : null}
       <div className={styles.faderRow}>
         <button className={styles.resetLock} aria-label="Reset tempo" aria-pressed={resetLocked}
           data-on={resetLocked ? "" : undefined} disabled={idle}
