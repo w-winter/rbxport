@@ -110,7 +110,7 @@ const Row = memo(function Row({
   onMoveOver: ((node: TreeNode, edge: MoveEdge) => boolean) | undefined;
   onMoveDrop: ((node: TreeNode, edge: MoveEdge) => boolean) | undefined;
   onMoveEnd: (() => void) | undefined;
-  /** The playlist's track count, when Preferences asks for it on the tree. */
+  /** The row's track count, when Preferences asks for it on the tree. */
   count: number | undefined;
   /** Whether a track drag could land here. */
   droppable: boolean;
@@ -350,7 +350,7 @@ const Row = memo(function Row({
         >{node.name}</span>
       )}
       {count !== undefined && !renaming ? (
-        <span className={styles.count} aria-label={`${count} tracks`}>({count})</span>
+        <span className={styles.count} aria-label={`${count} tracks`}>{shownCount(count)}</span>
       ) : null}
       {node.kind === "device" && onEjectDevice ? (
         <button
@@ -394,6 +394,21 @@ function isDeviceMenuKind(kind: TreeNode["kind"]): kind is "devicePlaylists" | "
 
 /** The measured row pitch, `--s-row-height`. */
 const TREE_ROW_H = 25;
+
+/**
+ * The rows Display the number of tracks in a playlist on the Tree View counts:
+ * All Tracks and each playlist, as rekordbox 7.3.0 draws them [OBS: user
+ * capture, 2026-12-20]. An intelligent playlist's count is not known until it
+ * is opened, and a folder's `childCount` is its lists, not its tracks.
+ */
+const COUNTED: ReadonlySet<TreeNode["kind"]> = new Set(["allTracks", "playlist", "devicePlaylist"]);
+
+/** The largest count rekordbox writes out: All Tracks of 11,709 reads "9999+" [OBS: the same capture]. */
+const MAX_SHOWN_COUNT = 9999;
+
+function shownCount(count: number): string {
+  return count > MAX_SHOWN_COUNT ? `${MAX_SHOWN_COUNT}+` : String(count);
+}
 
 export interface TreeViewProps {
   nodes: readonly TreeNode[];
@@ -850,7 +865,7 @@ export const TreeView = memo(function TreeView({
             onDropDeviceTracks={onDropDeviceTracks ? () => onDropDeviceTracks(node) : undefined}
             onDropFiles={onDropFiles}
             onMenu={(node, at) => setMenu({ ...at, node })}
-            count={showCounts && (node.kind === "playlist" || node.kind === "devicePlaylist") ? node.childCount : undefined}
+            count={showCounts && COUNTED.has(node.kind) ? node.childCount : undefined}
             renaming={!readOnly && node.id === renamingId}
             onRename={readOnly ? undefined : renameNode}
             onRenameEnd={endRename}

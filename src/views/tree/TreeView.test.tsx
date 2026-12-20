@@ -331,3 +331,19 @@ it("native file export runs on a playlist, folder and the heading, and refuses h
   }
   expect(exported).toHaveBeenCalledTimes(8);
 });
+
+describe("TreeView track counts", () => {
+  it("counts All Tracks and playlists, up to 9999+, and leaves folders and intelligent playlists blank", () => {
+    const nodes: TreeNode[] = [
+      { id: "all", name: "All Tracks", kind: "allTracks", depth: 0, childCount: 11_709 },
+      { id: "playlists", name: "Playlists", kind: "collection", depth: 0, expanded: true, childCount: 3 },
+      { id: "set", name: "Set", kind: "playlist", depth: 1, childCount: 296 },
+      { id: "smart", name: "Smart", kind: "smartPlaylist", depth: 1 },
+      { id: "crate", name: "Crate", kind: "folder", depth: 1, expanded: false, childCount: 4 },
+    ];
+    act(() => root.render(<TreeView nodes={nodes} selectedId={null} onSelect={() => {}} showCounts />));
+    const counts = Object.fromEntries([...host.querySelectorAll('[role="treeitem"]')].map((row) =>
+      [row.getAttribute("data-kind"), row.querySelector('[aria-label$=" tracks"]')?.textContent ?? null]));
+    expect(counts).toEqual({ allTracks: "9999+", collection: null, playlist: "296", smartPlaylist: null, folder: null });
+  });
+});

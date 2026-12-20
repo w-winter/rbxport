@@ -80,7 +80,7 @@
    by the pointer, because there is nothing there to open. */
 .node[data-kind="note"] { color: var(--c-text-dim); }
 .node[data-kind="note"]:hover { background: none; }
-.label { overflow: hidden; text-overflow: ellipsis; }
+.label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .node[data-kind="device"] .label { flex: 1; min-width: 0; }
 .ejectButton {
   display: flex;
@@ -137,8 +137,8 @@
   font: inherit;
 }
 .rename:focus { outline: none; }
-/* The track count after a playlist's name, when Preferences asks for it. */
-.count { flex: none; margin-left: 4px; color: var(--c-text-dim); }
+/* A row's track count, at its right end in its name's colour, when Preferences asks for it. */
+.count { flex: none; margin-left: auto; padding: 0 6px 0 4px; }
 
 /* A section with nothing in it says so, rather than showing a blank panel. */
 .emptyNote {

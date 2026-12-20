@@ -665,7 +665,8 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     if (q) candidates = candidates.filter((i) => all[i] && matchesSearch(all[i], q, spec.searchField ?? "all"));
     return candidates;
   };
-  const tree = makeTree(playlistFixture);
+  // All Tracks counts the collection, as the real tree's does.
+  const tree = makeTree(playlistFixture).map((node) => node.kind === "allTracks" ? { ...node, childCount: all.length } : node);
   /** When each node was made: the fixture's in tree order, before anything done here. */
   const createdAt = new Map(tree.map((node) => [node.id, nextDate()]));
   type MockEdit = {

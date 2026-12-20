@@ -1125,7 +1125,7 @@ test("the Layout tab hides the Explorer and shows playlist counts", async ({ pag
   await expect(page.locator('[role="treeitem"][data-kind="explorer"]')).toHaveCount(0);
   await expect(rail.getByRole("tab", { name: "Explorer" })).toHaveAttribute("data-empty", "true");
   await rail.getByRole("tab", { name: "Playlists" }).click();
-  await expect(page.getByRole("treeitem").filter({ hasText: "Hardstyle" }).first()).toContainText(/\(\d+\)/);
+  await expect(page.getByRole("treeitem").filter({ hasText: "Hardstyle" }).first().getByLabel(/^\d+ tracks$/)).toHaveText(/^\d+$/);
 });
 
 test("settings can put the columns back", async ({ page }) => {
