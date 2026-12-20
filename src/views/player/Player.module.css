@@ -23,6 +23,13 @@
   background: var(--c-black);
   overflow: hidden;
 }
+/* Display Tempo slider adds a column between the waveforms and the panel. */
+.player[data-tempo-slider] {
+  grid-template-columns: var(--s-player-transport-w) 1fr var(--s-player-tempo-w) var(--s-player-right-w);
+}
+.player[data-shared][data-tempo-slider] {
+  grid-template-columns: 1fr var(--s-player-tempo-w) var(--s-player-right-w);
+}
 
 /* ------------------------------------------------------------- transport */
 
@@ -1313,19 +1320,6 @@ button.cueDelete:disabled { color: var(--c-icon-off); }
 /* The BPM field while TAP is being pressed: the taps' tempo, lit the way a
    pressed pad is, until they stop and the grid takes it. */
 .bpmField[data-tapping] { color: var(--c-pad-set); }
-
-.tempoOverlay {
-  position: absolute;
-  z-index: 10;
-  top: var(--s-player-title-h);
-  bottom: var(--s-player-pad-h);
-  right: 0;
-  width: 76px;
-  display: grid;
-  box-shadow: -4px 0 12px var(--c-shadow-side);
-}
-.player[data-dual] .tempoOverlay { top: var(--s-player-dual-title-h); bottom: 0; }
-.player[data-dual][data-flipped] .tempoOverlay { top: 0; bottom: var(--s-player-dual-title-hb); }
 
 .cueTempo {
   --tempo-color: var(--c-tempo-annotation);

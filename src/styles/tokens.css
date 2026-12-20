@@ -240,6 +240,7 @@
   --s-player-h: 279px; /* measured from a 2x capture of rekordbox 7.2.11 running; player spans y 56..335pt */
   --s-player-gutter-h: 4px; /* user adjustment: increase the black gap below the player by 1px from the measured 3px */
   --s-player-transport-w: 80px; /* measured from a 2x capture of rekordbox 7.2.11 running; transport column x 0..80pt */
+  --s-player-tempo-w: 76px; /* rbxport's own: the Display Tempo slider column, wide enough for MASTER TEMPO on two lines */
   --s-player-right-w: 209px; /* measured from a 2x capture of rekordbox 7.2.11 running; memory/hotcue panel x 1711..1920pt */
   --s-player-margin: 2px; /* black around the deck column, so it reads as a panel rather than as the whole strip */
   --s-player-inset: 12px; /* the deck's left inset; the rows had 16 on the left, 12 on the right, and the detail none at all */

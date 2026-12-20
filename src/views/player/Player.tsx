@@ -3156,16 +3156,15 @@ export const Player = memo(function Player({
             onClose={() => setDeckMenuAt(null)}
           />
         ) : null}
-
-        {viewPrefs.tempoSlider ? (
-          <div className={styles.tempoOverlay}>
-            <TempoSlider tempo={playback.tempo} onTempo={playback.setTempo}
-              idle={playback.idle} synced={synced} masterTempo={playback.masterTempo}
-              onMasterTempo={playback.setMasterTempo} onReset={resetTempo}
-              resetLocked={tempoResetLocked} onUnlock={() => setTempoResetLocked(false)} />
-          </div>
-        ) : null}
       </div>
+      {/* Display Tempo slider: a column of the deck's own, between the
+          waveforms and the cue list, so it covers nothing. */}
+      {viewPrefs.tempoSlider ? (
+        <TempoSlider tempo={playback.tempo} onTempo={playback.setTempo}
+          idle={playback.idle} synced={synced} masterTempo={playback.masterTempo}
+          onMasterTempo={playback.setMasterTempo} onReset={resetTempo}
+          resetLocked={tempoResetLocked} onUnlock={() => setTempoResetLocked(false)} />
+      ) : null}
       <aside className={styles.side} aria-label="Cue list">
         {panel === "info" ? (
           <DeckInfo track={track} details={details} />
