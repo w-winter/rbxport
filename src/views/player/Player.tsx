@@ -64,6 +64,7 @@ import {
   beatCountText,
   headPercent,
   isClick,
+  CLICK_MAX_MS,
   phraseSpans,
   memoryTime,
   splitTime,
@@ -1983,10 +1984,11 @@ export const Player = memo(function Player({
    * jump the track by half a window on the first pixel of movement, because
    * the head sits in the middle whatever it is pointing at.
    */
-  const grab = useRef<{ x: number; y: number; at: number } | null>(null);
+  /** The press on the detail: where and when it began, and whether it has left the click's slop. */
+  const grab = useRef<{ x: number; y: number; at: number; pressedAt: number; strayed: boolean } | null>(null);
 
   const startDrag = (press: Press) => {
-    grab.current = { x: press.clientX, y: press.clientY, at: playback.positionRef.current };
+    grab.current = { x: press.clientX, y: press.clientY, at: playback.positionRef.current, pressedAt: performance.now(), strayed: false };
     playback.scrubBegin();
   };
 
@@ -2011,6 +2013,7 @@ export const Player = memo(function Player({
   const dragDetail = (press: Press) => {
     const held = grab.current;
     if (!held) return;
+    if (!isClick(press.clientX - held.x, press.clientY - held.y)) held.strayed = true;
     const box = press.currentTarget.getBoundingClientRect();
     playback.scrubTo(held.at + dragSeconds(press.clientX - held.x, box.width, span, total));
   };
@@ -2018,7 +2021,11 @@ export const Player = memo(function Player({
   const endDrag = (press: Press, cancelled: boolean) => {
     const held = grab.current;
     grab.current = null;
-    const click = held !== null && !cancelled && isClick(press.clientX - held.x, press.clientY - held.y);
+    // A click is short and stays put. A hold, or a drag that came back to
+    // where it began, is the hand on the record: letting go lets it run on.
+    const click = held !== null && !cancelled && !held.strayed
+      && isClick(press.clientX - held.x, press.clientY - held.y)
+      && performance.now() - held.pressedAt <= CLICK_MAX_MS;
     // A click is PLAY or CUE, not a move, so it is left where it is. A drag
     // on a locked deck lands on the master's beat: see `inPhase`.
     playback.scrubEnd(!click && phaseLocked && playback.playing ? inPhase : undefined);

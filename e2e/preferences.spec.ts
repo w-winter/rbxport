@@ -244,6 +244,34 @@ test("a click on the enlarged waveform plays, and again pauses and sets the cue,
   await expect(page.getByTestId("player-overview")).toHaveAttribute("aria-valuenow", before ?? "0");
 });
 
+test("holding the enlarged waveform of a playing deck is not a click: letting go leaves it playing", async ({ page }) => {
+  await open(page);
+  await load(page);
+  const detail = page.getByTestId("player-detail");
+  const box = await detail.boundingBox();
+  if (!box) throw new Error("no detail waveform");
+  const pause = player(page).getByRole("button", { name: "Pause", exact: true });
+  const [x, y] = [box.x + box.width * 0.75, box.y + box.height / 2];
+  await detail.click({ position: { x: box.width * 0.75, y: box.height / 2 } });
+  await expect(pause).toBeVisible();
+
+  // Held still, as a hand holds a record, then let go where it was pressed.
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.waitForTimeout(800);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(pause).toBeVisible();
+
+  // Dragged away and back to where it was pressed, quickly.
+  await page.mouse.down();
+  await page.mouse.move(x - 60, y, { steps: 3 });
+  await page.mouse.move(x, y, { steps: 3 });
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  await expect(pause).toBeVisible();
+});
+
 test("Audio has its own sections for the rate, the buffer, the metronome and the limiter", async ({ page }) => {
   await open(page);
   const dialog = await prefs(page);

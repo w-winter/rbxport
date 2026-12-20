@@ -1014,10 +1014,17 @@ export function clickSeconds(
 
 /**
  * Whether a press and release on the waveform was a click rather than a
- * drag: the pointer stayed within a few pixels. A drag that went nowhere is
- * a click too, which is what a person who pressed and let go meant.
+ * drag: the pointer stayed within a few pixels.
  */
 export const CLICK_SLOP_PX = 3;
+
+/**
+ * How long a press on the waveform can last and still be a click. Longer is
+ * a hold, a hand on the record, and letting go of a hold lets a playing deck
+ * run on rather than pausing it. A judgement call: a deliberate click is
+ * well under it, and a hold to stop the music is well over.
+ */
+export const CLICK_MAX_MS = 300;
 export function isClick(dx: number, dy: number): boolean {
   return Math.abs(dx) <= CLICK_SLOP_PX && Math.abs(dy) <= CLICK_SLOP_PX;
 }
