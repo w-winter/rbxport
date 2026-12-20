@@ -477,3 +477,60 @@ fn automatic_memory_is_independent_and_comments_follow_only_hot_edits() {
     assert_eq!(count, 0);
     assert_eq!(comment(w), "my notes");
 }
+
+#[test]
+fn a_synced_memory_cue_follows_its_hot_cues_name_colour_and_moves_and_outlives_it() {
+    use super::tools::{automate, Options};
+    let mut f = Fixture::new();
+    let w = &mut f.writer;
+    let track = track_id(0);
+    let on = Options { auto_memory: true, sync_comments: false };
+    let hot = automate(w, addition(&track, 'A', false), on).unwrap().0.cue;
+    // A memory loop from the same place is not the plain hot cue's memory cue.
+    w.add_beat_loop(&track, 0, 2000, 4000, Some((4, 1))).unwrap();
+    let memory = |w: &Writer| {
+        let mut rows: Vec<_> = w.cue_rows(&track).unwrap().into_iter()
+            .filter_map(|row| row.memory_entry().map(|(_, start, end)| (start, end, row.note().to_owned(), row.memory_colour())))
+            .collect();
+        rows.sort_by_key(|row| (row.0, row.1));
+        rows
+    };
+    automate(w, CueEdit::Comment { cue: hot.clone(), comment: "drop".into() }, on).unwrap();
+    // Lavender in the hot cue picker is Purple among the memory colours.
+    automate(w, CueEdit::Colour { cue: hot.clone(), colour: Some(60) }, on).unwrap();
+    let (_, moved) = automate(w, CueEdit::Move { cue: hot.clone(), position_ms: 6000 }, on).unwrap();
+    assert_eq!(memory(w), [(2000, 4000, String::new(), None), (6000, 0, "drop".to_owned(), Some(7))]);
+
+    let LibraryEdit::Cues(revision) = moved else { unreachable!("a move records its cue rows alone") };
+    w.undo_cue_revision(&revision).unwrap();
+    assert_eq!(memory(w), [(2000, 0, "drop".to_owned(), Some(7)), (2000, 4000, String::new(), None)]);
+
+    // With the option off, the memory cue keeps its own.
+    automate(w, CueEdit::Comment { cue: hot.clone(), comment: "break".into() }, Options::default()).unwrap();
+    assert_eq!(memory(w)[0].2, "drop");
+    automate(w, CueEdit::Delete { cue: hot }, on).unwrap();
+    assert_eq!(memory(w).len(), 2);
+}
+
+#[test]
+fn copying_hot_cues_to_memory_cues_gives_a_memory_cue_already_there_the_hot_cues_name_and_colour() {
+    use super::tools::{batch, Tool};
+    let mut f = Fixture::new();
+    let w = &mut f.writer;
+    let track = track_id(0);
+    let intro = w.add_cue(&track, 1, 2000).unwrap();
+    w.set_cue_comment(&intro, "intro").unwrap();
+    w.set_cue_colour(&intro, Some(22)).unwrap();
+    w.add_cue(&track, 0, 2000).unwrap();
+    let drop = w.add_cue(&track, 2, 5000).unwrap();
+    w.set_cue_colour(&drop, Some(38)).unwrap();
+    let (_, count) = batch(w, std::slice::from_ref(&track), Tool::CopyHotToMemory, false).unwrap();
+    assert_eq!(count, 2);
+    let mut memory: Vec<_> = w.cue_rows(&track).unwrap().into_iter()
+        .filter_map(|row| row.memory_entry().map(|(_, start, _)| (start, row.note().to_owned(), row.memory_colour())))
+        .collect();
+    memory.sort_by_key(|row| row.0);
+    // Green and orange in the hot cue picker are Green (4) and Orange (2).
+    assert_eq!(memory, [(2000, "intro".to_owned(), Some(4)), (5000, String::new(), Some(2))]);
+    assert!(batch(w, std::slice::from_ref(&track), Tool::CopyHotToMemory, false).unwrap().0.is_empty());
+}

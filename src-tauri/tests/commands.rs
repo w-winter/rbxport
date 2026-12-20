@@ -2333,7 +2333,7 @@ fn a_cue_added_through_the_command_is_read_back_and_announced() {
     let row = rows.iter().find(|r| r.id == track).unwrap();
     assert_eq!(row.hot_cues.iter().map(|c| c.0).collect::<String>(), "B");
 
-    run(cues::move_cue(s.handle(), s.state(), hot.clone(), 15_000)).unwrap();
+    run(cues::move_cue(s.handle(), s.state(), hot.clone(), 15_000, Default::default())).unwrap();
     run(cues::delete_cue(s.handle(), s.state(), memory.clone(), Default::default())).unwrap();
     let cues = run(commands::track_cues(s.state(), track.clone())).unwrap();
     assert_eq!(cues.len(), 2);
@@ -4422,9 +4422,9 @@ fn each_cue_and_loop_edit_is_one_undo_that_restores_the_exact_rows() {
     // Each attribute edit, undone and redone in turn.
     type Step = Box<dyn Fn(&Shell)>;
     let steps: Vec<(&str, Step)> = vec![
-        ("Move Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::move_cue(s.handle(), s.state(), hot.clone(), 15_000)).unwrap() })),
+        ("Move Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::move_cue(s.handle(), s.state(), hot.clone(), 15_000, Default::default())).unwrap() })),
         ("Move Hot Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::move_hot_cue(s.handle(), s.state(), hot.clone(), CueKind::Hot('C'), Default::default())).unwrap() })),
-        ("Cue Color", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::set_cue_colour(s.handle(), s.state(), hot.clone(), Some(9))).unwrap() })),
+        ("Cue Color", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::set_cue_colour(s.handle(), s.state(), hot.clone(), Some(9), Default::default())).unwrap() })),
         ("Cue Comment", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::set_cue_comment(s.handle(), s.state(), hot.clone(), "Drop".into(), Default::default())).unwrap() })),
         ("Active Loop", Box::new({ let looped = looped.clone(); move |s: &Shell| run(cues::set_active_loop(s.handle(), s.state(), looped.clone(), true)).unwrap() })),
         ("Delete Cue", Box::new({ let hot = hot.clone(); move |s: &Shell| run(cues::delete_cue(s.handle(), s.state(), hot.clone(), Default::default())).unwrap() })),
@@ -4488,7 +4488,7 @@ fn undo_of_a_cue_changed_since_is_refused_and_keeps_the_newer_change() {
     run(commands::set_track_rating(s.handle(), s.state(), vec![rated.clone()], 4)).unwrap();
     let track = track_id(4);
     let hot = run(cues::add_cue(s.handle(), s.state(), track.clone(), CueKind::Hot('A'), 12_000, Default::default())).unwrap();
-    run(cues::move_cue(s.handle(), s.state(), hot.clone(), 20_000)).unwrap();
+    run(cues::move_cue(s.handle(), s.state(), hot.clone(), 20_000, Default::default())).unwrap();
 
     external(&s).move_cue(&hot, 33_000).unwrap();
     let newer = live_cue_rows(&s, &track);

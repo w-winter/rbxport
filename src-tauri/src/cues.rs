@@ -387,8 +387,9 @@ pub async fn move_cue<R: tauri::Runtime>(
     state: State<'_, Arc<AppState>>,
     cue: String,
     position_ms: u32,
+    options: tools::Options,
 ) -> AppResult<()> {
-    edit_cues(app, state, "move_cue", CueEdit::Move { cue, position_ms }, tools::Options::default()).await.map(|_| ())
+    edit_cues(app, state, "move_cue", CueEdit::Move { cue, position_ms }, options).await.map(|_| ())
 }
 
 /// Moves a hot cue to another pad slot, shifting the cues between the two by one.
@@ -401,9 +402,9 @@ pub async fn move_hot_cue<R: tauri::Runtime>(
 
 #[tauri::command]
 pub async fn set_cue_colour<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, colour: Option<u8>,
+    app: tauri::AppHandle<R>, state: State<'_, Arc<AppState>>, cue: String, colour: Option<u8>, options: tools::Options,
 ) -> AppResult<()> {
-    edit_cues(app, state, "set_cue_colour", CueEdit::Colour { cue, colour }, tools::Options::default()).await.map(|_| ())
+    edit_cues(app, state, "set_cue_colour", CueEdit::Colour { cue, colour }, options).await.map(|_| ())
 }
 
 #[tauri::command]

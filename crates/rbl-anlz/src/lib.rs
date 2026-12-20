@@ -417,6 +417,51 @@ pub fn cue_colour_nearest(rgb: [u8; 3]) -> u8 {
         .map_or(0, |&(index, _)| index)
 }
 
+/// The memory cue colours, `djmdCue.Color` 0 to 7 (Pink, Red, Orange, Yellow,
+/// Green, Aqua, Blue, Purple), as the rows of rekordbox's memory cue sprite
+/// sheet `skins/memoryCueImageDown1.png` draw them [OBS static, rekordbox
+/// 7.2.19 arm64].
+const MEMORY_CUE_SPRITE_COLOURS: [[u8; 3]; 8] = [
+    [0xF8, 0x70, 0xF8], [0xFF, 0x00, 0x00], [0xF8, 0xA0, 0x30], [0xF8, 0xE3, 0x30],
+    [0x00, 0xE0, 0x00], [0x00, 0xC0, 0xF8], [0x00, 0x50, 0xF8], [0x98, 0x08, 0xF8],
+];
+
+/// An RGB colour's hue in degrees, or `None` for a grey, which has none.
+fn hue([r, g, b]: [u8; 3]) -> Option<f64> {
+    let (max, min) = (r.max(g).max(b), r.min(g).min(b));
+    if max == min {
+        return None;
+    }
+    let spread = f64::from(max - min);
+    let sector = if max == r {
+        ((f64::from(g) - f64::from(b)) / spread).rem_euclid(6.0)
+    } else if max == g {
+        (f64::from(b) - f64::from(r)) / spread + 2.0
+    } else {
+        (f64::from(r) - f64::from(g)) / spread + 4.0
+    };
+    Some(sector * 60.0)
+}
+
+/// The memory cue colour (`djmdCue.Color`) a hot cue of `ColorTableIndex`
+/// `index` gives the memory cue that goes with it: the one nearest in hue to
+/// the hot cue's colour as rekordbox draws it. `None` for no colour (0), or
+/// for an index drawn grey or not in the palette.
+pub fn memory_colour_for_hot(index: u8) -> Option<u8> {
+    let target = hue(cue_colour_drawn(index).filter(|_| index != 0)?)?;
+    let distance = |rgb: &[u8; 3]| {
+        hue(*rgb).map_or(f64::MAX, |other| {
+            let apart = (other - target).abs();
+            apart.min(360.0 - apart)
+        })
+    };
+    MEMORY_CUE_SPRITE_COLOURS
+        .iter()
+        .zip(0u8..)
+        .min_by(|(a, _), (b, _)| distance(a).total_cmp(&distance(b)))
+        .map(|(_, colour)| colour)
+}
+
 /// The complete RGB palette rekordbox paints on screen.
 ///
 /// Extracted from rekordbox 7's `djplay::getPadColor(int)` static table. This
@@ -1049,5 +1094,22 @@ mod resolve_tests {
     #[test]
     fn names_that_merely_contain_dots_are_fine() {
         assert!(resolve(Path::new(ROOT), "/PIONEER/USBANLZ/a..b/ANLZ0000.DAT").is_ok());
+    }
+}
+
+#[cfg(test)]
+mod memory_colour_tests {
+    use super::memory_colour_for_hot;
+
+    #[test]
+    fn each_hot_cue_picker_colour_gives_the_memory_colour_nearest_its_hue() {
+        // rbxport's hot cue picker, read row by row, against Pink 0, Red 1,
+        // Orange 2, Yellow 3, Green 4, Aqua 5, Blue 6 and Purple 7.
+        let picker = [49, 56, 60, 62, 1, 3, 9, 15, 18, 22, 26, 30, 32, 38, 41, 46];
+        assert_eq!(
+            picker.map(memory_colour_for_hot),
+            [0, 7, 7, 6, 6, 6, 5, 5, 5, 4, 3, 3, 3, 2, 1, 0].map(Some),
+        );
+        assert_eq!(memory_colour_for_hot(0), None);
     }
 }

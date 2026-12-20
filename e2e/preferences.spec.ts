@@ -702,7 +702,7 @@ test("cue automation is opt-in and each setting persists independently", async (
   const dialog = await prefs(page);
   const tab = dialog.getByRole("tab", { name: "Cues", exact: true });
   await tab.click();
-  const memory = dialog.getByRole("switch", { name: /create a memory cue/i });
+  const memory = dialog.getByRole("switch", { name: /create and sync a memory cue/i });
   const comments = dialog.getByRole("switch", { name: /replace track comments/i });
   await expect(memory).not.toBeChecked();
   await expect(comments).not.toBeChecked();

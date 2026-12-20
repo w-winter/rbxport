@@ -121,7 +121,55 @@ fn copy(writer: &mut Writer, track: &str, source: &CueRow, kind: u8) -> Result<(
     if !source.note().is_empty() {
         writer.set_cue_comment(&id, source.note())?;
     }
+    if kind == rbl_index::Cue::MEMORY && source.hot_kind().is_some() {
+        if let Some(colour) = source.hot_colour().and_then(rbl_anlz::memory_colour_for_hot) {
+            writer.set_cue_colour(&id, Some(colour))?;
+        }
+    }
     Ok(())
+}
+
+/// The memory cues that go with hot cue `hot`: at its start, a loop only
+/// with a loop. Nothing links the two rows, so they pair by where they are.
+fn partners<'a>(rows: impl IntoIterator<Item = &'a CueRow>, hot: &CueRow) -> impl Iterator<Item = &'a CueRow> {
+    let (start, end) = hot.points();
+    rows.into_iter().filter(move |row| {
+        row.memory_entry().is_some_and(|(_, from, to)| {
+            from.abs_diff(start) <= super::CUE_TOLERANCE_MS && (to > from) == (end > start)
+        })
+    })
+}
+
+/// What a memory cue takes from its hot cue. Its colour is the memory
+/// colour nearest the hot cue's ([`rbl_anlz::memory_colour_for_hot`]).
+#[derive(Clone, Copy)]
+enum Follow {
+    Name,
+    Colour,
+    Position,
+}
+
+impl Follow {
+    /// Gives `memory` this of `hot`'s; whether that changed it.
+    fn apply(self, writer: &mut Writer, memory: &CueRow, hot: &CueRow) -> Result<bool, DbError> {
+        match self {
+            Self::Name if memory.note() != hot.note() => {
+                writer.set_cue_comment(memory.id(), hot.note())?;
+            }
+            Self::Colour => {
+                let colour = hot.hot_colour().and_then(rbl_anlz::memory_colour_for_hot);
+                if memory.memory_colour() == colour {
+                    return Ok(false);
+                }
+                writer.set_cue_colour(memory.id(), colour)?;
+            }
+            Self::Position if memory.points().0 != hot.points().0 => {
+                writer.move_cue(memory.id(), hot.points().0)?;
+            }
+            Self::Name | Self::Position => return Ok(false),
+        }
+        Ok(true)
+    }
 }
 
 fn copy_rows(
@@ -141,6 +189,15 @@ fn copy_rows(
     let mut made = 0;
     for row in sources {
         let start = row.points().0;
+        // A memory cue already at a hot cue's place takes its name and
+        // colour; the position check below then passes over it.
+        if to_memory {
+            for memory in partners(targets.iter().copied(), row) {
+                let named = Follow::Name.apply(writer, memory, row)?;
+                let coloured = Follow::Colour.apply(writer, memory, row)?;
+                made += usize::from(named || coloured);
+            }
+        }
         if positions
             .iter()
             .any(|&old| old.abs_diff(start) <= super::CUE_TOLERANCE_MS)
@@ -224,6 +281,23 @@ pub(super) fn automate(
                 ..
             }
         );
+    // With the memory cue option on, the memory cue at a hot cue's place
+    // follows its name, colour and moves. Found by where the hot cue was, as a
+    // move takes it away.
+    let follow = match &edit {
+        CueEdit::Comment { cue, .. } => Some((Follow::Name, cue)),
+        CueEdit::Colour { cue, .. } => Some((Follow::Colour, cue)),
+        CueEdit::Move { cue, .. } => Some((Follow::Position, cue)),
+        _ => None,
+    }
+    .filter(|_| options.auto_memory);
+    let leader = match follow {
+        Some((follow, cue)) => {
+            let rows = writer.cue_rows(&super::owner_of(writer, cue)?).map_err(write_error)?;
+            rows.into_iter().find(|row| row.id() == cue && row.hot_kind().is_some()).map(|row| (follow, row))
+        }
+        None => None,
+    };
     let sync = options.sync_comments
         && matches!(
             edit,
@@ -253,6 +327,18 @@ pub(super) fn automate(
                     &rows,
                     &writer.cue_rows(&change.track)?,
                 ));
+            }
+        }
+        if let Some((follow, before)) = &leader {
+            let rows = writer.cue_rows(&change.track)?;
+            if let Some(hot) = rows.iter().find(|row| row.id() == change.cue) {
+                let mut followed = false;
+                for memory in partners(&rows, before) {
+                    followed |= follow.apply(writer, memory, hot)?;
+                }
+                if followed {
+                    revision.extend(CueRevision::between(&change.track, &rows, &writer.cue_rows(&change.track)?));
+                }
             }
         }
         if sync && revision.touches_hot_cue() {

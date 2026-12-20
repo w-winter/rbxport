@@ -1019,6 +1019,19 @@ impl CueRow {
         (numerator != 0 && denominator != 0).then_some((numerator, denominator))
     }
 
+    /// A hot cue's `ColorTableIndex`, or `None` for no colour (0 or NULL).
+    pub fn hot_colour(&self) -> Option<u8> {
+        let index = crate::details::number_value(self.column("ColorTableIndex").unwrap_or(&Value::Null));
+        u8::try_from(index).ok().filter(|&index| index != 0)
+    }
+
+    /// A memory cue's `Color`, 0 (Pink) to 7 (Purple), or `None` for no
+    /// colour, which rekordbox writes as -1 or 255.
+    pub fn memory_colour(&self) -> Option<u8> {
+        let colour = crate::details::number_value(self.column("Color").unwrap_or(&Value::Null));
+        u8::try_from(colour).ok().filter(|&colour| colour <= 7)
+    }
+
     pub fn note(&self) -> &str {
         match self.column("Comment") {
             Some(Value::Text(note)) => note,

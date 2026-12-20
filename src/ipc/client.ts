@@ -847,9 +847,9 @@ async function realBackend(): Promise<Backend> {
       addCue: (track, kind, positionMs) => invoke<string>("add_cue", { options: loadPreferences().cues, track, kind, positionMs }),
       addLoop: (track, kind, inMs, outMs, beats) =>
         invoke<string>("add_loop", { options: loadPreferences().cues, track, kind, inMs, outMs, beats: beats ?? null }),
-      moveCue: (cue, positionMs) => invoke<void>("move_cue", { cue, positionMs }),
+      moveCue: (cue, positionMs) => invoke<void>("move_cue", { options: loadPreferences().cues, cue, positionMs }),
       moveHotCue: (cue, letter) => invoke<void>("move_hot_cue", { options: loadPreferences().cues, cue, kind: { hot: letter } }),
-      setCueColour: (cue, colour) => invoke<void>("set_cue_colour", { cue, colour }),
+      setCueColour: (cue, colour) => invoke<void>("set_cue_colour", { options: loadPreferences().cues, cue, colour }),
       setCueComment: (cue, comment) => invoke<void>("set_cue_comment", { options: loadPreferences().cues, cue, comment }),
       setActiveLoop: (cue, on) => invoke<void>("set_active_loop", { cue, on }),
       clearDuplicateHotCue: (track, letter, expected) => invoke<void>("clear_duplicate_hot_cue", { options: loadPreferences().cues, track, letter, expected }),
