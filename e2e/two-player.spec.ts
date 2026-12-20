@@ -222,7 +222,7 @@ test("the control row stands in for the pad row: no tabs, no pads, the capture's
     // The row, left to right as the capture has it.
     const row = deck.getByTestId("player-controls");
     // The tempo step and MT/RST buttons that used to sit here moved into the
-    // deck tempo slider (0bd2668, 2026-09-20), behind the BPM readout.
+    // deck tempo slider (0bd2668, 2026-09-20), shown by Display Tempo slider.
     await expect(row.getByRole("button")).toHaveText([
       "", "", "", "MEMORY", "AU", "MA", "‹", "4", "›", "", "", "Q",
     ]);

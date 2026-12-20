@@ -21,7 +21,7 @@ import type { Cue, DeckId, RowDto } from "@/ipc/types";
 import { Artwork } from "@/components/Artwork";
 import { EjectIcon, RecordIcon } from "@/components/icons";
 import type { BeatGrid } from "@/lib/player";
-import { TempoToggle } from "./TempoToggle";
+import { BpmReadout } from "./BpmReadout";
 import { TimeReadouts, type PositionSource } from "./TimeReadouts";
 import type { PressProps } from "./usePress";
 import { CueMarkers, OverviewTempoMarkers } from "./Player";
@@ -140,7 +140,7 @@ export const SimplePlayer = memo(function SimplePlayer({
               </span>
               <span className={styles.key} data-testid="simple-player-key">{formatKey(track.key, keyDisplay)}</span>
               <span className={styles.bpm} data-testid="simple-player-bpm">
-                <TempoToggle bpmX100={bpmX100} baseBpmX100={baseBpmX100} onBpmChange={onBpmChange} />
+                <BpmReadout bpmX100={bpmX100} baseBpmX100={baseBpmX100} onBpmChange={onBpmChange} />
               </span>
             </>
           ) : null}

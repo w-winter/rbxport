@@ -1,5 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
+import { chooseMenuItem } from "./helpers";
+
 /**
  * The Preferences window's newer panes and sections: View › Color, the Beat
  * Count Display and waveform click on Display Type, Audio's own sections,
@@ -79,22 +81,39 @@ test("memory cues display their saved notes", async ({ page }) => {
   await expect(cues).not.toContainText("CUE(Auto)");
 });
 
-test("clicking the tempo readout toggles the tempo slider", async ({ page }) => {
+test("only Display Tempo slider shows and hides the tempo slider; the BPM readout edits the BPM", async ({ page }) => {
   await open(page);
   await load(page);
-  const toggle = page.getByRole("button", { name: "Toggle tempo slider" });
-  await expect(toggle).toHaveAttribute("aria-expanded", "false");
-  await toggle.click();
-  await expect(page.getByRole("slider", { name: "Tempo", exact: true })).toBeVisible();
-  await toggle.click();
-  await expect(page.getByRole("slider", { name: "Tempo", exact: true })).toHaveCount(0);
+  const sliders = page.getByRole("slider", { name: "Tempo", exact: true });
+  const displayTempoSlider = () => chooseMenuItem(page, "tempo-slider");
+  const readout = player(page).getByTestId("player-bpm");
+  await readout.click();
+  await expect(sliders).toHaveCount(0);
+  await displayTempoSlider();
+  await expect(sliders).toBeVisible();
+
+  // A double click slower than a quarter second, within macOS's default half
+  // second, once let its first click hide the slider before the BPM opened.
+  const box = (await readout.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down({ clickCount: 1 });
+  await page.mouse.up({ clickCount: 1 });
+  await page.waitForTimeout(300);
+  await page.mouse.down({ clickCount: 2 });
+  await page.mouse.up({ clickCount: 2 });
+  const bpm = page.getByRole("textbox", { name: "Player tempo in BPM" });
+  await bpm.fill("130");
+  await bpm.press("Enter");
+  await expect(readout).toHaveText("130.00");
+  await readout.click();
+  await page.waitForTimeout(400);
+  await expect(sliders).toBeVisible();
 
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
-  await toggle.first().click();
-  await expect(page.getByRole("slider", { name: "Tempo", exact: true })).toHaveCount(2);
-  await toggle.first().click();
-  await expect(page.getByRole("slider", { name: "Tempo", exact: true })).toHaveCount(0);
+  await expect(sliders).toHaveCount(2);
+  await displayTempoSlider();
+  await expect(sliders).toHaveCount(0);
 });
 
 test("View › Color offers the three palettes and the four hot cue colours, and keeps them", async ({ page }) => {

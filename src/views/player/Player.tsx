@@ -88,7 +88,7 @@ import { usePreferences, usePreferencesContext, useTooltip } from "@/store/usePr
 import { ContextMenu } from "@/components/ContextMenu";
 import { deckMenu, type DeckAction } from "@/lib/contextMenus";
 import { KeyShift } from "./KeyShift";
-import { TempoToggle } from "./TempoToggle";
+import { BpmReadout } from "./BpmReadout";
 import { TempoSlider } from "./TempoSlider";
 import type { HotCueColor } from "@/lib/preferences";
 import { hotCueColour } from "@/lib/hotCueColours";
@@ -2677,7 +2677,7 @@ export const Player = memo(function Player({
                 <KeyShift musicalKey={formatKey(track.key, viewPrefs.keyDisplay)} shift={playback.keyShift}
                   disabled={playback.idle || !playback.shiftsKey} onChange={playback.setKeyShift} />
               </div>
-              <TempoToggle className={styles.readout} bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />
+              <BpmReadout className={styles.readout} bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />
             </>
           ) : null}
           {/* Sync belongs to the two-deck layouts and to nothing else: one

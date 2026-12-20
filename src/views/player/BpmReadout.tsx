@@ -2,27 +2,26 @@ import { useEffect, useRef, useState } from "react";
 
 import { formatBpm } from "@/lib/format";
 import { MAX_TEMPO, MIN_TEMPO } from "@/lib/sync";
-import { usePreferencesContext } from "@/store/usePreferences";
 import styles from "./TempoField.module.css";
 
-export function TempoToggle({ bpmX100, baseBpmX100, onBpmChange, className }: {
+/**
+ * The deck's BPM, edited by a double click. A click does nothing else: the
+ * tempo slider shows and hides only with View › Layout › Media Player ›
+ * Display Tempo slider.
+ */
+export function BpmReadout({ bpmX100, baseBpmX100, onBpmChange, className }: {
   bpmX100: number;
   baseBpmX100: number;
   onBpmChange: (bpm: number) => void;
   className?: string | undefined;
 }) {
-  const { preferences, update } = usePreferencesContext();
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState("");
   const input = useRef<HTMLInputElement>(null);
-  const clickTimer = useRef<number | null>(null);
 
   useEffect(() => {
     if (editing) input.current?.select();
   }, [editing]);
-  useEffect(() => () => {
-    if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
-  }, []);
 
   const valid = (value: string) => {
     const bpm = Number(value);
@@ -53,25 +52,14 @@ export function TempoToggle({ bpmX100, baseBpmX100, onBpmChange, className }: {
   );
 
   return (
-    <button type="button" className={`${styles.tempoToggle} ${className ?? ""}`}
-      aria-label="Toggle tempo slider"
-      aria-expanded={preferences.view.tempoSlider}
+    <span className={`${styles.bpmReadout} ${className ?? ""}`}
       title="Double-click to enter BPM"
       data-testid="player-bpm"
-      onClick={() => {
-        if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
-        clickTimer.current = window.setTimeout(() => {
-          update("view", { tempoSlider: !preferences.view.tempoSlider });
-          clickTimer.current = null;
-        }, 250);
-      }}
       onDoubleClick={() => {
-        if (clickTimer.current !== null) window.clearTimeout(clickTimer.current);
-        clickTimer.current = null;
         setDraft(formatBpm(bpmX100));
         setEditing(true);
       }}>
       {formatBpm(bpmX100)}
-    </button>
+    </span>
   );
 }

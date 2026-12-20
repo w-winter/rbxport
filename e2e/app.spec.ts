@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { expectPlaylistCaption } from "./helpers";
+import { chooseMenuItem, expectPlaylistCaption } from "./helpers";
 
 /** Presses that take the detail waveform from any step out to the widest. */
 const ZOOM_STEPS_COUNT = 8;
@@ -2702,10 +2702,10 @@ test("BEAT SYNC stays lit and follows the master's tempo until RST or MASTER end
   // track sits second is the mock's business, not this test's.
   const bpmBAtRest = await bpmB.innerText();
 
-  // The BPM readout reveals both decks' tempo sliders at once — it is one
-  // shared preference, not per deck. Deck A's RST starts locked, guarding
+  // Display Tempo slider reveals both decks' tempo sliders at once — it is
+  // one shared preference, not per deck. Deck A's RST starts locked, guarding
   // against an accidental nudge, so its first click only unlocks it.
-  await bpmA.click();
+  await chooseMenuItem(page, "tempo-slider");
   const sliderA = a.getByRole("slider", { name: "Tempo" });
   const sliderB = b.getByRole("slider", { name: "Tempo" });
   const resetA = a.getByRole("button", { name: "Reset tempo" });
@@ -2768,9 +2768,9 @@ test("the tempo control moves the deck's BPM, and MT and RST are real", async ({
   const resting = await at();
   expect(resting).toBeGreaterThan(0);
 
-  // The BPM readout reveals the tempo slider; RST starts locked, guarding
-  // against an accidental nudge, so the first click only unlocks it.
-  await bpm.click();
+  // Display Tempo slider reveals the tempo slider; RST starts locked,
+  // guarding against an accidental nudge, so the first click only unlocks it.
+  await chooseMenuItem(page, "tempo-slider");
   const reset = deck.getByRole("button", { name: "Reset tempo" });
   const slider = deck.getByRole("slider", { name: "Tempo" });
   await reset.click();

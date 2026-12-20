@@ -22,7 +22,7 @@ import { LoopInIcon, LoopOutIcon, MagnifierMinusIcon, MagnifierPlusIcon } from "
 import { LOOP_BEATS_MAX, LOOP_BEATS_MIN, loopBeatsLabel } from "@/lib/player";
 import { READ_ONLY_REASON } from "./useMemoryCues";
 import styles from "./DualDeck.module.css";
-import { TempoToggle } from "./TempoToggle";
+import { BpmReadout } from "./BpmReadout";
 import { TimeReadouts, type PositionSource } from "./TimeReadouts";
 import { useTooltip } from "@/store/usePreferences";
 
@@ -80,7 +80,7 @@ export const DualHead = memo(function DualHead({
               <span className={styles.cell}>
                 <TimeReadouts source={positionSource} total={total} classes={styles} />
               </span>
-              <TempoToggle className={styles.cell} bpmX100={bpmX100} baseBpmX100={baseBpmX100} onBpmChange={onBpmChange} />
+              <BpmReadout className={styles.cell} bpmX100={bpmX100} baseBpmX100={baseBpmX100} onBpmChange={onBpmChange} />
             </>
           ) : null}
         </div>
