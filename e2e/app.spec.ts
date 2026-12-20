@@ -2353,7 +2353,7 @@ test("the beat jump size is a menu of every size, ticked at the one in use", asy
   const menu = page.getByRole("menu", { name: "Beat jump size" });
   // The tick sits in the item's own text, so these match rather than equal.
   await expect(menu.getByRole("menuitemradio")).toHaveText([
-    /^Fine$/, /4Beats$/, /^8Beats$/, /^16Beats$/, /^8Bars$/, /^16Bars$/, /^32Bars$/,
+    /^Fine$/, /^1Beat$/, /^2Beats$/, /4Beats$/, /^8Beats$/, /^16Beats$/, /^8Bars$/, /^16Bars$/, /^32Bars$/,
   ]);
   await expect(
     menu.getByRole("menuitemradio", { name: "4Beats", exact: true }),

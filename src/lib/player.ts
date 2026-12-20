@@ -53,14 +53,17 @@ export interface JumpSize {
 }
 
 /**
- * The sizes rekordbox's beat-jump menu offers, in its order.
+ * The beat-jump menu's sizes, in order.
  *
- * Transcribed from the menu itself rather than derived: it skips 1 and 2 beats
- * and changes unit at 8 bars, so a generated list of powers of two would be
- * neither its wording nor its contents.
+ * rekordbox's menu, transcribed from the menu itself rather than derived: it
+ * changes unit at 8 bars, so a generated list of powers of two would be
+ * neither its wording nor its contents. rekordbox skips 1 and 2 beats; this
+ * menu has them too, by request (2026-12-20).
  */
 export const JUMP_SIZES: readonly JumpSize[] = [
   { id: "fine", label: "Fine", beats: 0 },
+  { id: "1beat", label: "1Beat", beats: 1 },
+  { id: "2beats", label: "2Beats", beats: 2 },
   { id: "4beats", label: "4Beats", beats: 4 },
   { id: "8beats", label: "8Beats", beats: 8 },
   { id: "16beats", label: "16Beats", beats: 16 },

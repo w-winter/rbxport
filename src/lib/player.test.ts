@@ -602,11 +602,11 @@ describe("needsRedraw", () => {
 });
 
 describe("the beat jump sizes", () => {
-  it("lists what rekordbox's menu lists, in its order", () => {
-    // Transcribed from the menu itself: it skips 1 and 2 beats and changes
-    // unit at 8 bars, so this is not a generated run of powers of two.
+  it("lists rekordbox's sizes, with 1 and 2 beats added after Fine", () => {
+    // rekordbox's changes unit at 8 bars, so this is not a generated run of
+    // powers of two.
     expect(JUMP_SIZES.map((size) => size.label)).toEqual([
-      "Fine", "4Beats", "8Beats", "16Beats", "8Bars", "16Bars", "32Bars",
+      "Fine", "1Beat", "2Beats", "4Beats", "8Beats", "16Beats", "8Bars", "16Bars", "32Bars",
     ]);
   });
 
@@ -620,7 +620,7 @@ describe("the beat jump sizes", () => {
   });
 
   it("cycles the sizes, and wraps", () => {
-    expect(nextJumpSize("fine")).toBe("4beats");
+    expect(nextJumpSize("fine")).toBe("1beat");
     expect(nextJumpSize("32bars")).toBe("fine");
   });
 

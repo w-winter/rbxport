@@ -14,7 +14,7 @@ import styles from "./JumpMenu.module.css";
 /** Matches `.menu`'s width, for keeping it inside the window. */
 const MENU_WIDTH = 132;
 /** Roughly the list's height, so a menu near the bottom is raised instead. */
-const MENU_HEIGHT = 7 * 30 + 8;
+const MENU_HEIGHT = JUMP_SIZES.length * 30 + 8;
 
 export interface JumpMenuProps {
   /** Where the button is, in client coordinates: the menu opens beside it. */
