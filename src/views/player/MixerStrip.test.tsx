@@ -145,9 +145,10 @@ it("reports rounded crossfader endpoints, the delay, a second move and teardown"
     render({}, true, { onOffAirChange });
     const slider = host.querySelector<HTMLElement>('[aria-label="Crossfader"]')!;
     Object.defineProperty(slider, "setPointerCapture", { value: vi.fn(), configurable: true });
-    vi.spyOn(slider, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 10, 1_023));
+    // The fader runs across: 1,023 pixels of travel, A at the left.
+    Object.defineProperty(slider, "getBoundingClientRect", { value: () => new DOMRect(0, 0, 1_023, 10) });
     const move = (step: number) => act(() => {
-      slider.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientY: step }));
+      slider.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true, clientX: step }));
     });
 
     move(4);

@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 import { chooseMenuItem } from "./helpers";
 
@@ -400,6 +400,23 @@ test("the player's ≡ opens rekordbox's own menu, and its choices are the View 
 // is covered by "the deck tempo slider cycles ranges, resets, and can be
 // hidden" below. What is left here, and unique to this test, is the key
 // shift, which that redesign did not touch.
+test("the 1 PLAYER tempo slider has a column between the waveform and the cue list, and covers nothing", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("rbl.preferences", JSON.stringify({ view: { tempoSlider: true } })));
+  await open(page);
+  await load(page);
+  const deck = player(page);
+  const bounds = async (locator: Locator) => (await locator.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  const slider = await bounds(deck.getByRole("complementary", { name: "Tempo slider" }));
+  const detail = await bounds(deck.getByTestId("player-detail"));
+  const cues = await bounds(deck.getByRole("complementary", { name: "Cue list" }));
+  expect(slider.x).toBeGreaterThanOrEqual(detail.x + detail.width);
+  expect(slider.x + slider.width).toBeLessThanOrEqual(cues.x);
+  for (const control of ["Quantize", "Player menu"]) {
+    const button = await bounds(deck.getByRole("button", { name: control }));
+    expect(button.x + button.width).toBeLessThanOrEqual(slider.x);
+  }
+});
+
 test("a BPM's key can be shifted a semitone either way, independent of tempo", async ({ page }) => {
   await open(page);
   await load(page);

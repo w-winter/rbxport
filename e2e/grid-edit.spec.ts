@@ -293,6 +293,8 @@ test("a grid shift moves a synced deck with the grid at once", async ({ page }) 
   const a = page.getByRole("region", { name: "Preview player", exact: true });
   const b = page.getByRole("region", { name: "Preview player B" });
   await expect(b.getByTestId("player-title")).not.toHaveText("");
+  // The grid buttons are each deck's pad panel's GRID view.
+  for (const deck of [a, b]) await deck.getByRole("tab", { name: "GRID", exact: true }).click();
 
   /** How far B's head is past A's beat, in seconds, from −½ to ½ a beat. */
   const offBeat = () =>

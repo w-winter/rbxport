@@ -1,17 +1,11 @@
 /**
- * The 2 PLAYER layout against the capture it was measured from:
- * `docs/screenshots`, Screenshot 2026-09-08 at 3.00.12 PM (rekordbox 7.2.11,
- * 2x, both decks loaded). Every number is a `--s-player-dual-*` or `--s-mixer-*`
- * token with the pixel range it came from, read back from the running page
- * so the test and the app agree.
- *
- * What the capture has, and what these gate: a title row with the sleeve in
- * it and the sync buttons and readouts at its right; the overview the deck's
- * full width under it; the phrase bar; a control row where the one-deck
- * layout has its pad row — no CUE/LOOP–GRID tabs, no pads; and the detail
- * waveform taking the rest of the half, so the two decks' details meet at the
- * line between them. Deck B reads the other way up, and the two decks share
- * one transport column, one mixer strip and one zoom cluster.
+ * The 2 PLAYER layout, after rekordbox's two-deck horizontal arrangement: both
+ * detail waveforms across the top, deck A's over deck B's, with one zoom
+ * cluster at their left; under them deck A, the mixer and deck B side by
+ * side, a CDJ, a mixer and a CDJ. Each deck is a title row, its overview and
+ * phrase bar, and a control area that reads CUE/PLAY, the jog ring and Q/MT
+ * like a CDJ, with the loop controls and the pad panel on the deck's outer
+ * side.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -47,7 +41,10 @@ async function twoPlayer(page: Page, query = "", rows: readonly [number, number]
   return { a, b };
 }
 
-/** Painted PWV7 rows in canvas coordinates, before any CSS deck flip. */
+/** A deck's lane in the waveform band, where its detail is drawn. */
+const lane = (page: Page, deck: "A" | "B") => page.getByRole("region", { name: `Deck ${deck} waveform` });
+
+/** Painted rows in canvas coordinates. */
 async function paintedRows(canvas: Locator): Promise<{ first: number; last: number; height: number; cssHeight: number }> {
   return canvas.evaluate((element: HTMLCanvasElement) => {
     const context = element.getContext("2d");
@@ -68,36 +65,20 @@ async function paintedRows(canvas: Locator): Promise<{ first: number; last: numb
   });
 }
 
-test("both loaded PWV7 waveforms keep painted bounds after deck B flips", async ({ page }) => {
-  const { a, b } = await twoPlayer(page, "", [3, 4]);
-  const top = await token(page, "--s-wave-inset-top");
-  const bottom = await token(page, "--s-wave-inset-bottom");
-  expect(top).toBe(20);
-  expect(bottom).toBe(16);
-
-  for (const [deck, flipped] of [[a, false], [b, true]] as const) {
-    const detail = deck.getByTestId("player-detail");
+test("both loaded waveforms are drawn the right way up in their lanes, clear of the beat-marker heads", async ({ page }) => {
+  await twoPlayer(page, "", [3, 4]);
+  const markerTop = await token(page, "--s-beat-marker-top");
+  const markerBottom = await token(page, "--s-beat-marker-bottom");
+  for (const deck of ["A", "B"] as const) {
+    const detail = lane(page, deck).getByTestId("player-detail");
     await expect(detail).not.toHaveAttribute("data-pcm", /.+/);
     const canvas = detail.locator("canvas").first();
     await expect.poll(async () => (await paintedRows(canvas)).first).toBeGreaterThanOrEqual(0);
     const rows = await paintedRows(canvas);
     const scale = rows.height / rows.cssHeight;
-    const rawTop = rows.first / scale;
-    const rawBottom = (rows.height - 1 - rows.last) / scale;
-    // Pixel rounding and the fixture's sub-full-scale peaks leave a few px
-    // beyond the requested top edge. The baseline reaches the bottom edge.
-    expect(rawTop).toBeGreaterThanOrEqual(top - 1);
-    expect(rawTop).toBeLessThan(33);
-    expect(rawBottom).toBeGreaterThanOrEqual(bottom - 1);
-    expect(rawBottom).toBeLessThanOrEqual(bottom + 1);
-    const transform = await canvas.evaluate((el) => getComputedStyle(el).transform);
-    expect(transform).toBe(flipped ? "matrix(1, 0, 0, -1, 0, 0)" : "none");
-    // CSS flips the bitmap, so deck B's visible top is the raw bottom and
-    // its visible bottom is the raw top.
-    const visibleTop = flipped ? rawBottom : rawTop;
-    const visibleBottom = flipped ? rawTop : rawBottom;
-    expect(visibleTop).toBeGreaterThanOrEqual((flipped ? bottom : top) - 1);
-    expect(visibleBottom).toBeGreaterThanOrEqual((flipped ? top : bottom) - 1);
+    expect(rows.first / scale).toBeGreaterThanOrEqual(markerTop - 1);
+    expect((rows.height - 1 - rows.last) / scale).toBeGreaterThanOrEqual(markerBottom - 1);
+    expect(await canvas.evaluate((el) => getComputedStyle(el).transform)).toBe("none");
   }
 });
 
@@ -107,139 +88,132 @@ test("close-zoom PCM respects the waveform band on both decks", async ({ page })
     session.waveformZoom = { a: 0.5, b: 0.5 };
     localStorage.setItem("rbl.session", JSON.stringify(session));
   });
-  const { a, b } = await twoPlayer(page, "", [3, 4]);
-  const top = await token(page, "--s-wave-inset-top");
-  const bottom = await token(page, "--s-wave-inset-bottom");
-  for (const deck of [a, b]) {
-    const detail = deck.getByTestId("player-detail");
+  await twoPlayer(page, "", [3, 4]);
+  const markerTop = await token(page, "--s-beat-marker-top");
+  const markerBottom = await token(page, "--s-beat-marker-bottom");
+  for (const deck of ["A", "B"] as const) {
+    const detail = lane(page, deck).getByTestId("player-detail");
     await expect(detail).toHaveAttribute("data-pcm");
     const canvas = detail.locator("canvas").first();
     await expect.poll(async () => (await paintedRows(canvas)).first).toBeGreaterThanOrEqual(0);
     const rows = await paintedRows(canvas);
     const scale = rows.height / rows.cssHeight;
-    expect(rows.first / scale).toBeGreaterThanOrEqual(top - 1);
-    expect((rows.height - 1 - rows.last) / scale).toBeGreaterThanOrEqual(bottom - 1);
+    expect(rows.first / scale).toBeGreaterThanOrEqual(markerTop - 1);
+    expect((rows.height - 1 - rows.last) / scale).toBeGreaterThanOrEqual(markerBottom - 1);
   }
 });
 
-test("deck A is laid out the way the capture measures it", async ({ page }) => {
-  const { a } = await twoPlayer(page);
-  // The region is the deck and the cue panel beside it; the deck's own right
-  // edge is the panel's left.
-  const region = await box(a);
-  const deck = { ...region, width: region.width - (await token(page, "--s-player-right-w")) };
-  expect(deck.height).toBeCloseTo((await token(page, "--s-player-dual-h")) / 2, 0);
+test("the waveforms run across the top, and the decks sit either side of the mixer", async ({ page }) => {
+  const { a, b } = await twoPlayer(page);
+  const laneA = await box(lane(page, "A"));
+  const laneB = await box(lane(page, "B"));
+  const deckA = await box(a);
+  const deckB = await box(b);
+  const mixer = await box(page.getByRole("group", { name: "Mixer" }));
 
-  // The sleeve is in the title row: 36 square, 8 in and 6 down.
-  const sleeve = await box(a.getByRole("button", { name: "Eject" }));
-  expect(sleeve.width).toBeCloseTo(await token(page, "--s-player-dual-sleeve"), 0);
-  expect(sleeve.height).toBeCloseTo(await token(page, "--s-player-dual-sleeve"), 0);
-  expect(sleeve.x - deck.x).toBeCloseTo(await token(page, "--s-player-dual-sleeve-inset"), 0);
-  expect(sleeve.y - deck.y).toBeCloseTo(await token(page, "--s-player-dual-sleeve-top"), 0);
-  // The title starts the measured gap past the sleeve, the artist under it.
-  const title = await box(a.getByTestId("player-title"));
-  const artist = await box(a.getByTestId("player-artist"));
-  expect(title.x - right(sleeve)).toBeCloseTo(await token(page, "--s-player-dual-title-gap"), 0);
-  expect(artist.y).toBeGreaterThan(title.y);
-  expect(artist.x).toBeCloseTo(title.x, 0);
+  // Deck A's lane over deck B's, both the width of the decks and the mixer
+  // together, and both above all three.
+  expect(laneB.y).toBeGreaterThanOrEqual(bottom(laneA));
+  expect(laneA.width).toBeCloseTo(laneB.width, 0);
+  expect(laneA.width).toBeGreaterThan(right(deckB) - deckA.x - 40);
+  expect(deckA.y).toBeGreaterThanOrEqual(bottom(laneB));
 
-  // KEY SYNC and BEAT SYNC at the row's right, 69x16 from 6 down, a measured
-  // gap apart and 8.5 short of the deck's edge; MASTER under BEAT SYNC.
-  const keySync = await box(a.getByRole("button", { name: "Key sync" }));
-  const beatSync = await box(a.getByRole("button", { name: "Beat sync" }));
-  const master = await box(a.getByRole("button", { name: "Sync master" }));
-  const syncW = await token(page, "--s-player-dual-sync-w");
-  const syncH = await token(page, "--s-player-dual-sync-h");
-  for (const b of [keySync, beatSync, master]) {
-    expect(b.width).toBeCloseTo(syncW, 0);
-    expect(b.height).toBeCloseTo(syncH, 0);
-  }
-  expect(beatSync.y - deck.y).toBeCloseTo(await token(page, "--s-player-dual-sleeve-top"), 0);
-  expect(right(deck) - right(beatSync)).toBeCloseTo(await token(page, "--s-player-dual-right-inset"), 0);
-  expect(beatSync.x - right(keySync)).toBeCloseTo(await token(page, "--s-player-dual-sync-gap"), 0);
-  expect(master.x).toBeCloseTo(beatSync.x, 0);
-  expect(master.y - bottom(beatSync)).toBeCloseTo(await token(page, "--s-player-dual-sync-row-gap"), 0);
-  // The readouts are in the second row, left of the key shift.
-  const time = await box(a.getByTestId("player-time"));
-  expect(time.y).toBeGreaterThan(bottom(keySync));
-  expect(right(time)).toBeLessThan(keySync.x);
+  // Deck A, the mixer and deck B side by side on one line, the decks alike.
+  expect(right(deckA)).toBeLessThanOrEqual(mixer.x);
+  expect(deckB.x).toBeGreaterThanOrEqual(right(mixer));
+  expect(mixer.y).toBeCloseTo(deckA.y, 0);
+  expect(deckB.y).toBeCloseTo(deckA.y, 0);
+  expect(deckB.width).toBeCloseTo(deckA.width, 0);
+  expect(deckB.height).toBeCloseTo(deckA.height, 0);
 
-  // The overview: 27 tall, the measured way down the band that starts under
-  // the 42pt title row, and running the deck's width less the 12pt inset.
-  const overview = await box(a.getByTestId("player-overview"));
-  const titleH = await token(page, "--s-player-dual-title-h");
-  const inset = await token(page, "--s-player-inset");
-  expect(overview.height).toBeCloseTo(await token(page, "--s-player-dual-overview-wave-h"), 0);
-  expect(overview.y - deck.y).toBeCloseTo(
-    titleH +
-      (await token(page, "--s-player-dual-overview-top")) +
-      (await token(page, "--s-player-vocal-h")),
-    0,
-  );
-  expect(overview.x - deck.x).toBeCloseTo(inset, 0);
-  expect(right(deck) - right(overview)).toBeCloseTo(inset, 0);
-
-  // The phrase bar under the 51pt overview band, on the same edges.
-  const phrase = await box(a.getByTestId("player-phrase"));
-  expect(phrase.y - deck.y).toBeCloseTo(titleH + (await token(page, "--s-player-dual-overview-h")), 0);
-  expect(phrase.height).toBeCloseTo(await token(page, "--s-player-phrase-h"), 0);
-  expect(phrase.x).toBeCloseTo(overview.x, 0);
-  expect(phrase.width).toBeCloseTo(overview.width, 0);
-
-  // The control row a black point under the phrase bar, 26 tall, inset 3
-  // from each edge, its buttons 18 tall and 4 down.
-  const controls = await box(a.getByTestId("player-controls"));
-  expect(controls.y - bottom(phrase)).toBeCloseTo(await token(page, "--s-player-dual-phrase-gap"), 0);
-  expect(controls.height).toBeCloseTo(await token(page, "--s-player-dual-control-h"), 0);
-  expect(controls.x - deck.x).toBeCloseTo(await token(page, "--s-player-dual-control-inset"), 0);
-  expect(right(deck) - right(controls)).toBeCloseTo(await token(page, "--s-player-dual-control-inset"), 0);
-  const memory = await box(a.getByRole("button", { name: "Set memory cue" }));
-  expect(memory.height).toBeCloseTo(await token(page, "--s-player-dual-btn-h"), 0);
-  expect(memory.width).toBeCloseTo(await token(page, "--s-player-dual-memory-w"), 0);
-  expect(memory.y - controls.y).toBeCloseTo(await token(page, "--s-player-dual-control-pad"), 0);
-  const q = await box(a.getByRole("button", { name: "Quantize" }));
-  expect(right(deck) - right(q)).toBeCloseTo(await token(page, "--s-player-dual-right-inset"), 0);
-  // MT and RST used to sit inline here; the deck tempo slider replaced them
-  // (0bd2668, 2026-09-20), reached from the BPM readout instead.
-
-  // The detail takes everything under the control row to the deck's bottom
-  // edge, the deck's full width: no zoom column, no inset, nothing under it.
-  const detail = await box(a.getByTestId("player-detail"));
-  expect(detail.y).toBeCloseTo(bottom(controls), 0);
-  expect(bottom(detail)).toBeCloseTo(bottom(deck), 0);
-  expect(detail.x).toBeCloseTo(deck.x, 0);
-  expect(detail.width).toBeCloseTo(deck.width, 0);
-  expect(detail.height).toBeGreaterThan(70);
-});
-
-test("the control row stands in for the pad row: no tabs, no pads, the capture's buttons", async ({ page }) => {
-  const { a, b } = await twoPlayer(page, "?writable=1");
+  // Each deck reads down the same way: title, overview, phrase bar, controls.
   for (const deck of [a, b]) {
-    // No CUE/LOOP–GRID tabs and no lettered pads in this layout.
-    await expect(deck.getByRole("tab", { name: "CUE/LOOP" })).toHaveCount(0);
-    await expect(deck.getByRole("tab", { name: "GRID" })).toHaveCount(0);
-    await expect(deck.locator('[aria-label="Hot cues"]')).toHaveCount(0);
-    // The row, left to right as the capture has it.
-    const row = deck.getByTestId("player-controls");
-    // The tempo step and MT/RST buttons that used to sit here moved into the
-    // deck tempo slider (0bd2668, 2026-09-20), shown by Display Tempo slider.
-    await expect(row.getByRole("button")).toHaveText([
-      "", "", "", "MEMORY", "AU", "MA", "‹", "4", "›", "", "", "Q",
-    ]);
+    const title = await box(deck.getByTestId("player-title"));
+    const overview = await box(deck.getByTestId("player-overview"));
+    const phrase = await box(deck.getByTestId("player-phrase"));
+    const controls = await box(deck.getByTestId("player-controls"));
+    expect(overview.y).toBeGreaterThan(bottom(title));
+    expect(phrase.y).toBeGreaterThanOrEqual(bottom(overview));
+    expect(controls.y).toBeGreaterThanOrEqual(bottom(phrase));
+  }
+});
+
+test("each deck reads CUE/PLAY, jog and Q/MT like a CDJ, with its loop and pads on its outer side", async ({ page }) => {
+  const { a, b } = await twoPlayer(page, "?writable=1");
+  const x = async (deck: Locator, name: string) => (await box(deck.getByRole("button", { name, exact: true }))).x;
+  const xOf = async (deck: Locator) => ({
+    pads: (await box(deck.getByRole("tablist", { name: "Pad panel" }))).x,
+    loop: (await box(deck.getByRole("group", { name: "Beat loop length" }))).x,
+    cue: await x(deck, "Cue"),
+    jog: (await box(deck.getByTestId("player-bpm"))).x,
+    q: await x(deck, "Quantize"),
+  });
+  const one = await xOf(a);
+  expect([one.pads, one.loop, one.cue, one.jog, one.q]).toEqual([...[one.pads, one.loop, one.cue, one.jog, one.q]].sort((p, q) => p - q));
+  const two = await xOf(b);
+  expect([two.cue, two.jog, two.q, two.loop, two.pads]).toEqual([...[two.cue, two.jog, two.q, two.loop, two.pads]].sort((p, q) => p - q));
+
+  for (const deck of [a, b]) {
+    // CUE over PLAY; the BPM and the tempo in the jog ring.
+    expect((await box(deck.getByRole("button", { name: "Cue", exact: true }))).y)
+      .toBeLessThan((await box(deck.getByRole("button", { name: /^(Play|Pause)$/ }))).y);
+    await expect(deck.getByTestId("player-bpm")).toHaveText(/^\d+\.\d\d$/);
+    await expect(deck.getByTestId("player-tempo-percent")).toHaveText("0.00%");
+    await expect(deck.getByRole("button", { name: "Master tempo" })).toBeVisible();
+
+    // The pads: A to D down the first column, E to H down the second.
+    const pad = (letter: string) => box(deck.getByRole("button", { name: `Hot cue ${letter}`, exact: true }));
+    const [padA, padD, padE] = [await pad("A"), await pad("D"), await pad("E")];
+    expect(padD.x).toBeCloseTo(padA.x, 0);
+    expect(padD.y).toBeGreaterThan(padA.y);
+    expect(padE.y).toBeCloseTo(padA.y, 0);
+    expect(padE.x).toBeGreaterThan(padA.x);
+
+    // The pad panel's views: MEMORY holds MEMORY and the list, GRID the grid
+    // editor, INFO the record, HOT CUE the pads again.
+    const tabs = deck.getByRole("tablist", { name: "Pad panel" });
+    await expect(tabs.getByRole("tab")).toHaveText(["HOT CUE", "MEMORY", "GRID", "INFO"]);
+    await tabs.getByRole("tab", { name: "MEMORY" }).click();
+    await expect(deck.getByRole("button", { name: "Set memory cue" })).toBeEnabled();
+    await tabs.getByRole("tab", { name: "GRID" }).click();
+    await expect(deck.getByRole("button", { name: "Shift the grid earlier" })).toBeEnabled();
+    await tabs.getByRole("tab", { name: "HOT CUE" }).click();
+    await expect(deck.getByRole("button", { name: "Hot cue A", exact: true })).toBeVisible();
+
     // A loaded, analysed track can loop; with no loop yet, OUT has nothing to do.
-    await expect(row.getByRole("button", { name: "Loop in" })).toBeEnabled();
-    await expect(row.getByRole("button", { name: "Loop out" })).toBeDisabled();
-    // Both mock rows this loads are analysed, with a grid to edit.
-    await expect(row.getByRole("button", { name: "Shift the grid earlier" })).toBeEnabled();
-    await expect(row.getByRole("button", { name: "Set memory cue" })).toBeEnabled();
-    await expect(deck.getByTestId("player-bpm")).not.toHaveText("");
+    await expect(deck.getByRole("button", { name: "Loop in" })).toBeEnabled();
+    await expect(deck.getByRole("button", { name: "Loop out" })).toBeDisabled();
   }
-  // The buttons are ordered left to right on the page as well as in the DOM.
-  const xs: number[] = [];
-  for (const button of await a.getByTestId("player-controls").getByRole("button").all()) {
-    xs.push((await box(button)).x);
+});
+
+test("the jog ring's marker turns while the deck plays", async ({ page }) => {
+  const { a } = await twoPlayer(page);
+  const angle = () => a.locator("[class*='jogTurn']").evaluate((el) => el.style.rotate);
+  const before = await angle();
+  await a.getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(angle).not.toBe(before);
+});
+
+test("Display Tempo slider gives each deck a column right of Q, and covers nothing", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("rbl.preferences", JSON.stringify({ view: { tempoSlider: true } })));
+  const { a, b } = await twoPlayer(page);
+  const overlaps = (p: Box, q: Box) => p.x < right(q) && q.x < right(p) && p.y < bottom(q) && q.y < bottom(p);
+  for (const deck of [a, b]) {
+    const slider = await box(deck.getByRole("complementary", { name: "Tempo slider" }));
+    const q = await box(deck.getByRole("button", { name: "Quantize" }));
+    expect(slider.x).toBeGreaterThanOrEqual(right(q));
+    for (const other of [
+      q, await box(deck.getByTestId("player-overview")), await box(deck.getByRole("group", { name: "Beat loop length" })),
+      await box(deck.getByRole("tablist", { name: "Pad panel" })),
+    ]) {
+      expect(overlaps(slider, other)).toBe(false);
+    }
+    // The slider's own MASTER TEMPO stands in for the column's MT.
+    await expect(deck.getByRole("button", { name: "Master tempo" })).toHaveCount(1);
   }
-  expect([...xs].sort((p, q) => p - q)).toEqual(xs);
+  // Deck A's column is its last, beside the mixer.
+  const sliderA = await box(a.getByRole("complementary", { name: "Tempo slider" }));
+  expect(right(sliderA)).toBeLessThanOrEqual((await box(page.getByRole("group", { name: "Mixer" }))).x);
 });
 
 test("the control row loops the chosen number of beats, and the steps resize it", async ({ page }) => {
@@ -395,147 +369,32 @@ test("on both decks the loop length steps through rekordbox's 1/64 to 512 beats,
   }
 });
 
-test("deck B reads the other way up, and its detail meets deck A's at the centre line", async ({ page }) => {
+test("one zoom cluster and DUAL CONTROL sit at the waveforms' left, and the zoom moves both decks", async ({ page }) => {
   const { a, b } = await twoPlayer(page);
-  const deckA = await box(a);
-  const deckB = await box(b);
-  expect(deckB.y).toBeCloseTo(bottom(deckA), 0);
-  expect(deckB.height).toBeCloseTo(deckA.height, 0);
-
-  // Down deck B: detail, control row, overview, phrase bar, title row.
-  const detail = await box(b.getByTestId("player-detail"));
-  const controls = await box(b.getByTestId("player-controls"));
-  const overview = await box(b.getByTestId("player-overview"));
-  const phrase = await box(b.getByTestId("player-phrase"));
-  const sleeve = await box(b.getByRole("button", { name: "Eject" }));
-  const title = await box(b.getByTestId("player-title"));
-  expect(detail.y).toBeCloseTo(deckB.y, 0);
-  expect(controls.y).toBeCloseTo(bottom(detail), 0);
-  expect(overview.y).toBeGreaterThan(bottom(controls));
-  expect(phrase.y).toBeGreaterThan(bottom(overview));
-  expect(title.y).toBeGreaterThan(bottom(phrase));
-  // The overview the measured way under the control row — closer than deck
-  // A's sits under its title — and the phrase bar the measured way over the
-  // title row, whose sleeve hangs 5 above the deck's bottom edge.
-  expect(overview.y - bottom(controls)).toBeCloseTo(
-    (await token(page, "--s-player-dual-overview-top-b")) + (await token(page, "--s-player-vocal-h")),
-    0,
-  );
-  expect(bottom(deckB) - bottom(sleeve)).toBeCloseTo(await token(page, "--s-player-dual-sleeve-bottom"), 0);
-  expect(bottom(deckB) - bottom(phrase)).toBeCloseTo(
-    (await token(page, "--s-player-dual-title-hb")) + (await token(page, "--s-player-dual-phrase-gap-b")),
-    0,
-  );
-  // The sync buttons and readouts keep their row, at the bottom now.
-  const beatSync = await box(b.getByRole("button", { name: "Beat sync" }));
-  const master = await box(b.getByRole("button", { name: "Sync master" }));
-  expect(beatSync.y).toBeGreaterThan(bottom(phrase));
-  expect(master.y).toBeGreaterThan(beatSync.y);
-
-  // The two details meet: deck A's ends where deck B's starts.
-  const detailA = await box(a.getByTestId("player-detail"));
-  expect(detail.y).toBeCloseTo(bottom(detailA), 0);
-  // Deck B's detail is the one drawn upside down; its overlays hang from the
-  // bottom of the band rather than the top.
-  const bars = b.getByTestId("player-bars");
-  // 4pt, not flush against the bottom edge when flipped (0bd2668, 2026-09-20).
-  await expect(bars).toHaveCSS("bottom", "4px");
-  const beat = b.getByTestId("player-detail").locator("span[style*='left']").first();
-  const beatBox = await box(beat);
-  const beatBoxA = await box(a.getByTestId("player-detail").locator("span[style*='left']").first());
-  // Deck A's beat line starts the token's distance under its band's top;
-  // deck B's ends the same distance above its band's bottom.
-  const lineTop = (await token(page, "--s-beat-marker-top")) + (await token(page, "--s-beat-head-h")) + 1;
-  expect(beatBoxA.y - detailA.y).toBeCloseTo(lineTop, 0);
-  expect(bottom(detail) - bottom(beatBox)).toBeCloseTo(lineTop, 0);
-  expect(beatBox.y - detail.y).toBeLessThan(beatBoxA.y - detailA.y);
-  // Both mirrored details use the restored waveform height. The head crosses
-  // its edge by two CSS pixels instead of forcing a 15px clear strip.
-  const waveTop = await token(page, "--s-wave-inset-top");
-  const beatTop = await token(page, "--s-beat-marker-top");
-  const headH = await token(page, "--s-beat-head-h");
-  expect(waveTop).toBe(20);
-  expect(beatTop).toBeLessThan(waveTop);
-  expect(beatTop + headH).toBeGreaterThan(waveTop);
-  const headA = await box(a.getByTestId("player-detail-head"));
-  const headB = await box(b.getByTestId("player-detail-head"));
-  expect(headA.height).toBeCloseTo(detailA.height, 0);
-  expect(headB.height).toBeCloseTo(detail.height, 0);
-});
-
-test("the shared column, strip and zoom are placed where the capture puts them", async ({ page }) => {
-  const { a, b } = await twoPlayer(page);
-  const deckA = await box(a);
-  const pairTop = deckA.y;
-  const pairBottom = bottom(await box(b));
-
-  // The transport: deck A's controls measured down from the pair's top, deck
-  // B's up from its bottom, the rings 32 across.
-  const cueA = await box(page.getByRole("group", { name: "Deck A transport" }).getByRole("button", { name: "Cue" }));
-  const playA = await box(page.getByRole("group", { name: "Deck A transport" }).getByRole("button", { name: /^(Play|Pause)$/ }));
-  const jumpA = await box(page.getByRole("group", { name: "Deck A transport" }).getByRole("button", { name: "Beat jump back" }));
-  const sizeA = await box(page.getByRole("group", { name: "Deck A transport" }).getByRole("button", { name: "Beat jump size" }));
-  expect(cueA.width).toBeCloseTo(await token(page, "--s-mixer-jog-w"), 0);
-  expect(cueA.y - pairTop).toBeCloseTo(await token(page, "--s-mixer-cue-top"), 0);
-  expect(playA.y - pairTop).toBeCloseTo(await token(page, "--s-mixer-play-top"), 0);
-  expect(jumpA.y - pairTop).toBeCloseTo(await token(page, "--s-mixer-jump-top"), 0);
-  expect(jumpA.width).toBeCloseTo(await token(page, "--s-mixer-btn-w"), 0);
-  expect(jumpA.height).toBeCloseTo(await token(page, "--s-mixer-btn-h"), 0);
-  expect(sizeA.y - pairTop).toBeCloseTo(await token(page, "--s-mixer-size-top"), 0);
-  expect(sizeA.width).toBeCloseTo(await token(page, "--s-mixer-size-w"), 0);
-  expect(sizeA.height).toBeCloseTo(await token(page, "--s-mixer-size-h"), 0);
-  const groupB = page.getByRole("group", { name: "Deck B transport" });
-  const cueB = await box(groupB.getByRole("button", { name: "Cue" }));
-  const playB = await box(groupB.getByRole("button", { name: /^(Play|Pause)$/ }));
-  const jumpB = await box(groupB.getByRole("button", { name: "Beat jump back" }));
-  const sizeB = await box(groupB.getByRole("button", { name: "Beat jump size" }));
-  expect(pairBottom - bottom(playB)).toBeCloseTo(await token(page, "--s-mixer-play-bottom"), 0);
-  expect(pairBottom - bottom(cueB)).toBeCloseTo(await token(page, "--s-mixer-cue-bottom"), 0);
-  expect(pairBottom - bottom(sizeB)).toBeCloseTo(await token(page, "--s-mixer-size-bottom"), 0);
-  expect(pairBottom - bottom(jumpB)).toBeCloseTo(await token(page, "--s-mixer-jump-bottom"), 0);
-  // Deck B keeps CUE over PLAY and the jumps over the size box: the groups
-  // mirror deck A's, and the order inside each group does not.
-  expect(cueB.y).toBeLessThan(playB.y);
-  expect(jumpB.y).toBeLessThan(sizeB.y);
-  expect(sizeB.y).toBeLessThan(cueB.y);
-
-  // DUAL CONTROL on the centre line, at the glyph's size.
-  const dual = await box(page.getByRole("button", { name: "Dual control" }));
-  expect(dual.y + dual.height / 2).toBeCloseTo((pairTop + pairBottom) / 2, 0);
-  expect(dual.width).toBeCloseTo(await token(page, "--s-mixer-dual-w"), 0);
-
-  // The strip a measured black column past the transport, the decks on its
-  // far edge; its kill buttons the measured way in from each outer edge.
-  const rail = await box(page.getByRole("group", { name: "Deck A transport" }));
-  const mixer = await box(page.getByRole("group", { name: "Mixer" }));
-  expect(mixer.x - right(rail)).toBeCloseTo(await token(page, "--s-mixer-gutter-w"), 0);
-  expect(deckA.x).toBeCloseTo(right(mixer), 0);
-  const highA = await box(page.getByRole("group", { name: "Mixer" }).getByRole("button", { name: "HIGH" }).first());
-  const lowB = await box(page.getByRole("group", { name: "Mixer" }).getByRole("button", { name: "LOW" }).last());
-  expect(highA.y - pairTop).toBeCloseTo(await token(page, "--s-mixer-bands-inset"), 0);
-  expect(pairBottom - bottom(lowB)).toBeCloseTo(await token(page, "--s-mixer-bands-inset"), 0);
-
-  // One zoom cluster for the pair, over the line where the details meet: +
-  // and − a measured spread apart about it, and none inside either deck.
-  await expect(a.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
-  await expect(b.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
+  const laneA = await box(lane(page, "A"));
+  const laneB = await box(lane(page, "B"));
   const zoomIn = await box(page.getByRole("button", { name: "Zoom in" }));
   const zoomOut = await box(page.getByRole("button", { name: "Zoom out" }));
-  const centre = (pairTop + pairBottom) / 2;
-  const spread = await token(page, "--s-player-dual-zoom-spread");
-  expect(zoomIn.y + zoomIn.height / 2).toBeCloseTo(centre - spread / 2, 0);
-  expect(zoomOut.y + zoomOut.height / 2).toBeCloseTo(centre + spread / 2, 0);
-  expect(zoomIn.x - deckA.x).toBeCloseTo((await token(page, "--s-player-dual-zoom-x")) - 1, 0);
+  const dual = await box(page.getByRole("button", { name: "Dual control" }));
+  for (const tool of [zoomIn, zoomOut, dual]) {
+    expect(right(tool)).toBeLessThanOrEqual(laneA.x);
+    expect(tool.y).toBeGreaterThanOrEqual(laneA.y);
+    expect(bottom(tool)).toBeLessThanOrEqual(bottom(laneB));
+  }
+  expect(zoomOut.y).toBeGreaterThan(zoomIn.y);
+  // None inside either deck.
+  await expect(a.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
+  await expect(b.getByRole("button", { name: "Zoom in" })).toHaveCount(0);
 
   // Pressing it zooms both decks: fewer beats in both windows after a zoom in.
-  const beats = (deck: Locator) =>
-    deck.getByTestId("player-detail").locator("span[style*='left']").count();
-  const beforeA = await beats(a);
-  const beforeB = await beats(b);
+  const beats = (deck: "A" | "B") =>
+    lane(page, deck).getByTestId("player-detail").locator("span[style*='left']").count();
+  const beforeA = await beats("A");
+  const beforeB = await beats("B");
   expect(beforeA).toBeGreaterThan(4);
   await page.getByRole("button", { name: "Zoom in" }).click();
-  await expect.poll(() => beats(a)).toBeLessThan(beforeA);
-  await expect.poll(() => beats(b)).toBeLessThan(beforeB);
+  await expect.poll(() => beats("A")).toBeLessThan(beforeA);
+  await expect.poll(() => beats("B")).toBeLessThan(beforeB);
 });
 
 test("an empty sleeve shows the record in every layout, and the row's too", async ({ page }) => {
@@ -844,14 +703,14 @@ test("the wheel over either deck zooms both, and RST puts both back (#602)", asy
   // wheel step to `WaveViewArea::triggerZoomInOut` @0x100c936e0, which steps
   // deck A and deck B, as + and − do; RST calls `PlayerWaveView::zoomReset`
   // on both (`WaveViewArea::buttonClicked` @0x100c95708).
-  const { a, b } = await twoPlayer(page);
+  await twoPlayer(page);
   await expect.poll(() => zoomOf(page)).toEqual({ a: 12, b: 12 });
 
-  await b.getByTestId("player-detail").hover();
+  await lane(page, "B").getByTestId("player-detail").hover();
   await page.mouse.wheel(0, -120);
   await expect.poll(() => zoomOf(page)).toEqual({ a: 8, b: 8 });
   // Out over deck A: however far the gesture goes, the two move together.
-  await a.getByTestId("player-detail").hover();
+  await lane(page, "A").getByTestId("player-detail").hover();
   await page.mouse.wheel(0, 120);
   await page.mouse.wheel(0, 120);
   await expect.poll(async () => (await zoomOf(page)).a ?? 0).toBeGreaterThan(8);
@@ -874,22 +733,25 @@ test("the wheel over either deck zooms both, and RST puts both back (#602)", asy
   await expect.poll(() => zoomOf(page)).toEqual({ a: 12, b: 12 });
 });
 
-test("an empty HOT CUE row beside either deck sets that hot cue (#602)", async ({ page }) => {
-  // The 2 PLAYER deck has no pads; the HOT CUE panel of the sub-information
-  // panel beside it is where rekordbox sets one with the mouse ("If it is
-  // empty, click it to save the Hot Cue point", rekordbox 7.2.18 manual p.73).
+test("an empty hot cue pad on either deck sets that hot cue (#602), and a set one drags to another pad", async ({ page }) => {
+  // rekordbox: "If it is empty, click it to save the Hot Cue point"
+  // (rekordbox 7.2.18 manual p.73).
   const { b } = await twoPlayer(page, "?writable=1");
-  const list = b.getByRole("complementary", { name: "Cue list" });
-  await list.getByRole("tab", { name: "HOT CUE" }).click();
-  const row = list.getByRole("button", { name: "Hot cue H", exact: true });
-  await expect(row).toHaveAttribute("data-empty", "");
-  await row.click();
-  await expect(row).not.toHaveAttribute("data-empty");
-  await expect(row).toContainText(/\d\d:\d\d/);
+  const pad = b.getByRole("button", { name: "Hot cue H", exact: true });
+  await expect(pad).not.toHaveAttribute("data-set");
+  await pad.click();
+  await expect(pad).toHaveAttribute("data-set", "");
+
+  // Dragged onto an empty pad, the cue moves there, as in the cue list.
+  const empty = b.getByRole("button", { name: "Hot cue G", exact: true });
+  await expect(empty).not.toHaveAttribute("data-set");
+  await pad.dragTo(empty);
+  await expect(empty).toHaveAttribute("data-set", "");
+  await expect(pad).not.toHaveAttribute("data-set");
 });
 
 test("two-deck RST resets both zooms and never plays or pauses (#832)", async ({ page }) => {
-  const { a } = await twoPlayer(page);
+  await twoPlayer(page);
   const playing = () => page.getByRole("button", { name: "Pause", exact: true }).count();
   const zoomIn = page.getByRole("button", { name: "Zoom in", exact: true });
   const reset = page.getByRole("button", { name: "Reset zoom" });
@@ -907,7 +769,7 @@ test("two-deck RST resets both zooms and never plays or pauses (#832)", async ({
   await expect.poll(() => zoomOf(page)).toEqual({ a: 12, b: 12 });
   await page.keyboard.press("Enter");
   expect(await playing()).toBe(before);
-  await expect(a.getByTestId("player-detail")).toBeVisible();
+  await expect(lane(page, "A").getByTestId("player-detail")).toBeVisible();
 });
 
 test("A-GAIN is off at first, works per deck, and sets the gain to each loaded track's stored value", async ({ page }) => {

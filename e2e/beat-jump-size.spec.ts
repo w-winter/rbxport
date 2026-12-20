@@ -23,18 +23,14 @@ async function pick(page: Page, deck: ReturnType<Page["getByRole"]>, label: stri
     .getByRole("menuitemradio", { name: label, exact: true }).click();
 }
 
-/**
- * Both decks on screen, nothing loaded: the size menu needs no track. In
- * this layout each deck's transport, size button included, sits in the
- * shared strip between the decks rather than inside the deck's own region.
- */
+/** Both decks on screen, nothing loaded: the size menu needs no track. */
 async function twoPlayer(page: Page) {
   await page.goto("/");
   await expect(page.getByTestId("browser-title")).toContainText("Tracks)");
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
-  const a = page.getByRole("group", { name: "Deck A transport" });
-  const b = page.getByRole("group", { name: "Deck B transport" });
+  const a = page.getByRole("region", { name: "Preview player", exact: true });
+  const b = page.getByRole("region", { name: "Preview player B" });
   await expect(b.getByRole("button", { name: "Beat jump size" })).toBeVisible();
   return { a, b };
 }

@@ -336,10 +336,10 @@ function AppBody() {
   // browser list changed last, in the order that list reports it. More than
   // one is a multiple selection, which the panel edits as a whole.
   const [[infoSelection, infoColorOwner], setInfoSelection] = useState<readonly [readonly string[], ColorOwner | null | undefined]>([[], undefined]);
-  // Where each deck's transport is drawn in the two-deck layouts. State rather
-  // than a ref, because the players have to re-render once the slots exist.
-  const [transportA, setTransportA] = useState<HTMLDivElement | null>(null);
-  const [transportB, setTransportB] = useState<HTMLDivElement | null>(null);
+  // Where each deck's detail waveform is drawn in the 2 PLAYER layout. State
+  // rather than a ref, because the players have to re-render once the slots exist.
+  const [waveA, setWaveA] = useState<HTMLDivElement | null>(null);
+  const [waveB, setWaveB] = useState<HTMLDivElement | null>(null);
   /**
    * DUAL CONTROL: one zoom and one beat-jump size for both decks.
    *
@@ -3691,34 +3691,31 @@ function AppBody() {
           className={styles.decks}
           data-mixer={deckCount(layout) > 1 ? "" : undefined}
         >
-          {/* One transport column for the pair, as rekordbox draws it: deck A
-              down from the top, deck B up from the bottom, and the mixer strip
-              beside it. Each deck still owns its own transport — it is
-              portalled into the half of the column that belongs to it. */}
+          {/* Both detail waveforms across the window, deck A's over deck B's,
+              with the zoom and DUAL CONTROL at their left: each deck draws its
+              own into its lane. */}
           {deckCount(layout) > 1 ? (
-            <div className={styles.deckRail}>
-              <div className={styles.transportSlot} ref={setTransportA} />
-              {/* DUAL CONTROL, on the centre line where the capture has it:
-                  it links what the two decks are showing rather than what
-                  they are playing, so it belongs between them. */}
-              <button
-                type="button"
-                className={styles.dual}
-                aria-label="Dual control"
-                aria-pressed={dual}
-                title={tip("Link the waveform controls and beat jump across both decks.")}
-                data-on={dual || undefined}
-                onClick={() => setDual((was) => !was)}
-              >
-                <LayoutDualIcon className={styles.dualGlyph} />
-              </button>
-              <div className={styles.transportSlot} ref={setTransportB} />
+            <div className={styles.waveBand}>
+              <div className={styles.waveTools}>
+                <DualZoom onZoom={zoomBoth} onReset={resetZoom} />
+                {/* DUAL CONTROL links what the two decks are showing rather
+                    than what they are playing, so it sits with the zoom. */}
+                <button
+                  type="button"
+                  className={styles.dual}
+                  aria-label="Dual control"
+                  aria-pressed={dual}
+                  title={tip("Link the waveform controls and beat jump across both decks.")}
+                  data-on={dual || undefined}
+                  onClick={() => setDual((was) => !was)}
+                >
+                  <LayoutDualIcon className={styles.dualGlyph} />
+                </button>
+              </div>
+              <div className={styles.waveSlot} ref={setWaveA} />
+              <div className={styles.waveSlot} ref={setWaveB} />
             </div>
           ) : null}
-          {/* Only with two decks. The one-player layout has no mixer and no
-              crossfader, which is what rekordbox does — and what keeps a deck
-              nobody has touched a fader for playing at the level of its file. */}
-          {deckCount(layout) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
           <Player
             track={playerTrack}
             loadIntent={loadIntents.a}
@@ -3735,7 +3732,7 @@ function AppBody() {
             onLoadSelected={loadSelectedInto.a}
             onSkipTrack={skipTrackA}
             selectedTrackId={selectedRow?.id ?? null}
-            transportSlot={deckCount(layout) > 1 ? transportA : null}
+            waveSlot={deckCount(layout) > 1 ? waveA : null}
             dual={deckCount(layout) > 1}
             publishZoom={deckCount(layout) > 1 ? publishZoom.a : undefined}
             onWheelZoom={deckCount(layout) > 1 ? zoomBoth : undefined}
@@ -3760,6 +3757,11 @@ function AppBody() {
             onKeyShift={reportKeyShift.a}
             readOnly={readOnly}
           />
+          {/* Only with two decks, between them. The one-player layout has no
+              mixer and no crossfader, which is what rekordbox does — and what
+              keeps a deck nobody has touched a fader for playing at the level
+              of its file. */}
+          {deckCount(layout) > 1 ? <MixerStrip loaded={mixerLoads} onOffAirChange={setOffAir} onTrimMute={reportTrimMute} /> : null}
           {deckCount(layout) > 1 ? (
             <Player
               deck="b"
@@ -3777,8 +3779,7 @@ function AppBody() {
               onDropTrack={loadDroppedInto.b}
               onLoadSelected={loadSelectedInto.b}
               selectedTrackId={selectedRow?.id ?? null}
-              transportSlot={transportB}
-              flipped
+              waveSlot={waveB}
               dual
               publishZoom={publishZoom.b}
               onWheelZoom={zoomBoth}
@@ -3802,13 +3803,6 @@ function AppBody() {
               onKeyShift={reportKeyShift.b}
               readOnly={readOnly}
             />
-          ) : null}
-          {/* Over the line between the decks, where the capture floats it.
-              After the decks, so it paints over both. */}
-          {deckCount(layout) > 1 ? (
-            <div className={styles.zoomSlot}>
-              <DualZoom onZoom={zoomBoth} onReset={resetZoom} />
-            </div>
           ) : null}
           <div className={styles.playerGutter} aria-hidden />
         </div>

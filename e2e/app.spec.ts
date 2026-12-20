@@ -2883,10 +2883,11 @@ test("the mixer belongs to the two-deck layouts and to nothing else", async ({ p
   await low.click();
   await expect(low).toHaveAttribute("aria-pressed", "false");
 
-  // The crossfader starts in the middle, where both decks are heard whole.
+  // The crossfader starts in the middle, where both decks are heard whole,
+  // and runs across, A at the left and B at the right.
   const fader = mixer.getByRole("slider", { name: "Crossfader" });
   await expect(fader).toHaveAttribute("aria-valuenow", "0.5");
-  await fader.press("ArrowDown");
+  await fader.press("ArrowRight");
   await expect(fader).toHaveAttribute("aria-valuenow", "0.55");
   await fader.dblclick();
   await expect(fader).toHaveAttribute("aria-valuenow", "0.5");

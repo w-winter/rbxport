@@ -122,7 +122,10 @@ import { useHoldRepeat } from "./useHoldRepeat";
 import { jumpHead } from "./beatJump";
 import { JumpButton } from "./JumpButton";
 import { DeckInfo } from "./DeckInfo";
-import { DualControls, DualHead } from "./DualDeck";
+import {
+  DualControlArea, DualDeckButtons, DualHead, DualHotCuePads, DualLoopCluster, DualPadPanel, JOG_DEGREES_PER_SECOND, JogRing,
+  type PadView,
+} from "./DualDeck";
 import { READ_ONLY_REASON, useMemoryCues } from "./useMemoryCues";
 import { type DeckLoopRange, useHotCues } from "./useHotCues";
 import { useCueWriter } from "./useCueWriter";
@@ -179,26 +182,20 @@ export interface PlayerProps {
   /** A track is being dragged, so the deck can offer itself as a target. */
   dragging?: boolean;
   /**
-   * Where the transport column is drawn, when it is not drawn here.
+   * Where the detail waveform is drawn in the 2 PLAYER layout: the shell's
+   * band across the window above both decks, one lane per deck.
    *
-   * The two-deck layouts share one transport column between the decks — deck A
-   * down from the top, deck B up from the bottom, with the mixer strip beside
-   * it — so the two halves are siblings in the shell's grid rather than each
-   * inside its own deck.
-   *
-   * A portal rather than lifted state: everything the transport touches — the
-   * playhead, the cue, the beat-jump size — belongs to this deck and is held
-   * here, and moving all of that up to the shell to move a column would be a
+   * A portal rather than lifted state: everything the waveform touches — the
+   * playhead, the zoom, the grid, the cues — belongs to this deck and is held
+   * here, and moving all of that up to the shell to move a lane would be a
    * great deal of state travelling for a layout change.
    */
-  transportSlot?: HTMLElement | null;
-  /** Deck B's transport reads bottom-up, mirroring deck A's. */
-  flipped?: boolean;
+  waveSlot?: HTMLElement | null;
   /**
-   * The two-deck body: rekordbox's 2 PLAYER deck is a different arrangement
+   * The two-deck body: rekordbox's two-deck deck is a different arrangement
    * from its 1 PLAYER deck, not the same one at half height — see `DualDeck`.
-   * Its own prop rather than inferred from `transportSlot`, which is null for
-   * a render before the slot has mounted.
+   * Its own prop rather than inferred from `waveSlot`, which is null for a
+   * render before the slot has mounted.
    */
   dual?: boolean;
   /**
@@ -599,15 +596,13 @@ const JUMPS = [
 ] as const;
 
 /**
- * What the waveform leaves clear at the top and bottom of its band: the
- * Read the detail insets once. The single deck centres the waveform between
- * the beat-marker heads. The paired decks use the original insets so their
- * mirrored waveforms still meet at the same baseline.
+ * What the detail waveform leaves clear at the top and bottom of its band,
+ * read once: it is centred between the beat-marker heads.
  */
 type WaveInset = { top: number; bottom: number };
-let waveInsets: { single: WaveInset; dual: WaveInset } | null = null;
-function waveInsetOf(dual: boolean): WaveInset {
-  if (waveInsets) return dual ? waveInsets.dual : waveInsets.single;
+let waveInsets: WaveInset | null = null;
+function waveInset(): WaveInset {
+  if (waveInsets) return waveInsets;
   const read = (name: string, fallback: number) => {
     if (typeof document === "undefined") return fallback;
     const value = Number.parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name));
@@ -617,8 +612,8 @@ function waveInsetOf(dual: boolean): WaveInset {
   const bottom = read("--s-wave-inset-bottom", 16);
   const markerInsetDifference = read("--s-beat-marker-top", 18) - read("--s-beat-marker-bottom", 1);
   const shift = (markerInsetDifference - (top - bottom)) / 2;
-  waveInsets = { single: { top: top + shift, bottom: bottom - shift }, dual: { top, bottom } };
-  return dual ? waveInsets.dual : waveInsets.single;
+  waveInsets = { top: top + shift, bottom: bottom - shift };
+  return waveInsets;
 }
 
 /** Hot cue slots, as the pad row lays them out. */
@@ -907,7 +902,7 @@ export const Player = memo(function Player({
   track, onEject, onError, onAnalyse, onDropTrack, onLoadSelected, onSkipTrack, selectedTrackId = null,
   onExportTrack, devices = [], onExportLoop,
   dragging = false, deck = "a", loadIntent = 0,
-  simple = false, transportSlot, flipped = false, dual = false, publishZoom, onWheelZoom,
+  simple = false, waveSlot, dual = false, publishZoom, onWheelZoom,
   bars: linkedBars, onBars, jumpSize: linkedJump, onJumpSize,
   publishSync, peerSync, isMaster = false, onMaster, synced = false, syncOn = synced, onSyncToggle, onStartPlaying, onMasterPlayback, onLoadedTrack,
   leaderBpmX100 = null, onPlayingBpm, onKeyShift, onGridNudge, publishGridFollow, readOnly = false,
@@ -1020,6 +1015,14 @@ export const Player = memo(function Player({
   );
   const [padMode, setPadMode] = useState<PadMode>("cue");
   const [panel, setPanel] = useState<CuePanel>("hotCue");
+  /**
+   * Show MEMORY, HOT CUE or INFO (F10 to F12). In 2 PLAYER the pad panel
+   * shows the GRID view in their place, so that gives way too.
+   */
+  const showPanel = useCallback((view: CuePanel) => {
+    setPanel(view);
+    if (dual) setPadMode("cue");
+  }, [dual]);
   const [renamingCue, setRenamingCue] = useState<{ id: string; text: string } | null>(null);
   const [cueColorMenu, setCueColorMenu] = useState<{x: number; y: number; cue: Cue} | null>(null);
   const writeCue = useCueWriter(onError, track?.id ?? null);
@@ -1157,6 +1160,8 @@ export const Player = memo(function Player({
   /** The anchor the layer is actually showing, so the slide never leads it. */
   const drawn = useRef(0);
   const scroller = useRef<HTMLDivElement>(null);
+  /** The 2 PLAYER jog ring's marker, turned by the frame loop. */
+  const jogMarker = useRef<HTMLSpanElement>(null);
 
   // Bumped when the track's analysis is rewritten — a phrase edit, or a
   // re-analysis — so the strip is read again.
@@ -1254,6 +1259,7 @@ export const Player = memo(function Player({
         overviewHead.current.style.transform = `translateX(${simple ? ox : snapOffset(ox, ratio)}px)`;
       }
       if (scrubFill.current) scrubFill.current.style.transform = `scaleX(${Math.max(0, at)})`;
+      if (jogMarker.current) jogMarker.current.style.rotate = `${(seconds * JOG_DEGREES_PER_SECOND) % 360}deg`;
       // The detail head does not move at all: the layer under it does, by a
       // transform on the compositor rather than a redraw. Redrawing the canvas
       // from React state stepped it at the tick rate — ten times a second,
@@ -1332,11 +1338,14 @@ export const Player = memo(function Player({
    * — what matters is that the pointer went down somewhere that is not here.
    */
   const shell = useRef<HTMLElement>(null);
+  /** The 2 PLAYER layout's detail lane, which is this deck's though the shell holds it. */
+  const laneRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const elsewhere = (event: PointerEvent) => {
       const box = shell.current;
       if (!box) return;
-      setArmed(box.contains(event.target as Node));
+      const target = event.target instanceof Node ? event.target : null;
+      setArmed(box.contains(target) || laneRef.current?.contains(target) === true);
     };
     document.addEventListener("pointerdown", elsewhere, true);
     return () => document.removeEventListener("pointerdown", elsewhere, true);
@@ -2217,15 +2226,15 @@ export const Player = memo(function Player({
       return true;
     },
     showMemory: () => {
-      setPanel("memory");
+      showPanel("memory");
       return true;
     },
     showHotCues: () => {
-      setPanel("hotCue");
+      showPanel("hotCue");
       return true;
     },
     showInfo: () => {
-      setPanel("info");
+      showPanel("info");
       return true;
     },
     playPause: live(() => togglePlay()),
@@ -2412,8 +2421,8 @@ export const Player = memo(function Player({
     );
   }
 
-  // The track skips, which the two-deck column does not draw: rekordbox
-  // drops them there, and half a deck's height has no room for them.
+  // The track skips, which the two-deck control area does not draw: rekordbox
+  // drops them there.
   const skips = (
         <div className={styles.pair}>
           {SKIPS.map((button) => (
@@ -2431,19 +2440,18 @@ export const Player = memo(function Player({
         </div>
   );
 
-  const jumps = (
-        <div className={styles.pair}>
-          {JUMPS.map((button) => (
-            <JumpButton
-              key={button.id}
-              label={button.label}
-              glyph={button.glyph}
-              disabled={playback.idle}
-              onJump={() => jump(button.id === "jump-back" ? -1 : 1)}
-            />
-          ))}
-        </div>
-  );
+  // The beat jump buttons: a pair in the one-deck column, the two-deck loop
+  // cluster's own row.
+  const jumpButtons = JUMPS.map((button) => (
+    <JumpButton
+      key={button.id}
+      label={button.label}
+      glyph={button.glyph}
+      disabled={playback.idle}
+      onJump={() => jump(button.id === "jump-back" ? -1 : 1)}
+    />
+  ));
+  const jumps = <div className={styles.pair}>{jumpButtons}</div>;
 
   const beatSize = (
         <button
@@ -2499,41 +2507,19 @@ export const Player = memo(function Player({
         </button>
   );
 
-  // The transport column, as a value: it is drawn here in the one-deck
-  // layouts and portalled into the column the two decks share in the others.
-  //
-  // The order differs between them, and follows the capture. One deck reads
-  // jumps, size, CUE, PLAY down the column. Two decks put CUE and PLAY at the
-  // outside of each half and the jump controls towards the middle, so the two
-  // halves mirror as groups — within a group the order is the same either way,
-  // which is what the capture shows.
+  // The one-deck transport column: skips, jumps and the jump size, then CUE
+  // over PLAY. The two-deck control area places the same buttons itself.
   const transport = (
     <div
       className={styles.transport}
-      data-flipped={flipped || undefined}
-      data-shared={transportSlot ? "" : undefined}
-      // Named, because in the two-deck layouts it is drawn outside the deck it
-      // belongs to: without this the CUE and PLAY of a deck would be a pair of
-      // unattached buttons to anything reading the page.
       role="group"
       aria-label={deck === "b" ? "Deck B transport" : "Deck A transport"}
     >
-      {transportSlot ? null : skips}
-      {transportSlot && !flipped ? (
-        <>
-          {cueButton}
-          {playButton}
-          {jumps}
-          {beatSize}
-        </>
-      ) : (
-        <>
-          {jumps}
-          {beatSize}
-          {cueButton}
-          {playButton}
-        </>
-      )}
+      {skips}
+      {jumps}
+      {beatSize}
+      {cueButton}
+      {playButton}
     </div>
   );
 
@@ -2625,6 +2611,317 @@ export const Player = memo(function Player({
           </div>
   );
 
+  const detailRow = (
+        <div className={styles.detailRow}>
+          {/* The two-deck layout's zoom is the shell's, one for the pair. */}
+          {dual ? null : (
+          <div className={styles.zoom} data-own-activation="">
+            <button type="button" aria-label="Zoom in" onClick={() => zoom(-1)}>+</button>
+            <button type="button" className={styles.rst} aria-label="Reset zoom" title={tip("Reset the zoom ratio")} onClick={() => setBars(DETAIL_BARS)}>RST</button>
+            <button type="button" aria-label="Zoom out" onClick={() => zoom(1)}>−</button>
+          </div>
+          )}
+          <div
+            ref={detailRef}
+            className={styles.detail}
+            data-testid="player-detail"
+            data-pcm={bars <= 0.5 || undefined}
+            onWheel={wheelZoom}
+            {...detailPress}
+          >
+            <div ref={scroller} className={styles.scroller}>
+              {track && hasWaveform ? (
+                <WaveformDetail
+                  // PCM and PWV7 have incompatible binary layouts. This is
+                  // the detail waveform the wheel zooms, so make its format
+                  // boundary a full unmount/remount; no canvas or async state
+                  // can then cross from one byte layout into the other.
+                  key={bars <= 0.5 ? "pcm" : "pwv7"}
+                  trackId={track.id}
+                  loadIntent={loadIntent}
+                  progress={anchor}
+                  span={span * OVERDRAW}
+                  durationMs={total * 1000}
+                  sourceOpening={sourceOpening}
+                  width={detail.width * OVERDRAW}
+                  height={detail.height}
+                  detail
+                  pcmWindow={bars <= 0.5 ? {
+                    // The canvas draws the same 2× viewport as PWV7, but the
+                    // decoder carries a two-second guard either side. That is
+                    // enough source audio around the playhead without writing
+                    // a permanent peak file.
+                    fromMs: Math.max(0, window.from * total * 1000 - 2000),
+                    toMs: Math.min(total * 1000, window.to * total * 1000 + 2000),
+                    drawFromMs: window.from * total * 1000,
+                    drawToMs: window.to * total * 1000,
+                  } : undefined}
+                  inset={waveInset()}
+                />
+              ) : null}
+              <BeatGrid
+                grid={grid}
+                beats={beats}
+                totalMs={total * 1000}
+                window={window}
+                everyBeat={showsEveryBeat(bars)}
+                fromMs={gridEditor.fromMs}
+                firstBarMs={firstBarMs}
+              />
+              {/* The edit boundary, while one is set: where the grid edits start. */}
+              {gridEditor.fromMs !== null && total > 0 ? (
+                <GridEditBoundary fromMs={gridEditor.fromMs} totalMs={total * 1000} window={window} />
+              ) : null}
+              <CueMarkers cues={cues} totalMs={total * 1000} band="detail" window={window} loop={playback.loop} />
+            </div>
+            {/* Bars elapsed, printed to the left of the playhead. Its text and
+                its position are both the frame loop's, so React renders it
+                empty and never touches it again. */}
+            {track && bpmX100 > 0 ? (
+              <span ref={barsLabel} className={styles.bars} data-testid="player-bars" />
+            ) : null}
+            {/* Fixed in the middle; the layer above scrolls under it. */}
+            <span
+              ref={detailHead}
+              className={styles.playhead}
+              data-testid="player-detail-head"
+              aria-hidden
+            />
+          </div>
+        </div>
+  );
+  // In the 2 PLAYER layout the detail is drawn in the shell's band, in a
+  // lane that carries the deck's state for the playhead's colour and its
+  // absence, as the deck's own section does.
+  const lane = (
+    <div
+      ref={laneRef}
+      className={styles.lane}
+      role="region"
+      aria-label={deck === "b" ? "Deck B waveform" : "Deck A waveform"}
+      data-armed={armed ? "" : undefined}
+      data-empty={track ? undefined : ""}
+    >
+      {detailRow}
+    </div>
+  );
+
+  const gridEdit = (
+              <section className={styles.editGroup} aria-label="Beat grid">
+                <span className={styles.sectionLabel}>GRID EDIT</span>
+                <div className={styles.editButtons}>
+                  {GRID_EDITS.map((group, at) => (
+                    <div key={group[0]?.id ?? at} className={styles.editPair}>
+                      {at === 1 ? (
+                        // The tempo the grid has under the playhead — or,
+                        // while tapping, the tempo the taps so far describe.
+                        <GridBpmField tapping={gridEditor.tapBpmX100 !== null} value={formatBpm(gridEditor.tapBpmX100 ?? gridBpmX100)} disabled={!gridEditor.canEdit} onCommit={gridEditor.setBpm} />
+                      ) : null}
+                      {group.map((edit) => {
+                        const button = gridButton(edit.id, gridEditor, hold, {
+                          metronome, metronomeLevel, metronomeBusy, toggleMetronome, cycleMetronomeVolume, idle: playback.idle, readOnly,
+                        }, t);
+                        // The padlock closes when the grid is locked.
+                        const Icon = edit.id === "lock" && button.pressed ? GridLockIcon : EDIT_ICONS[edit.id];
+                        return (
+                          <button
+                            key={edit.id}
+                            type="button"
+                            className={styles.editButton}
+                            aria-label={edit.id === "metronome" ? `Metronome volume: ${metronomeLevel}` : edit.label}
+                            data-metronome={edit.id === "metronome" ? metronomeLevel : undefined}
+                            disabled={button.disabled}
+                            aria-pressed={button.pressed}
+                            title={tip(button.title)}
+                            onContextMenu={edit.id === "cut-grid" ? event => { event.preventDefault(); setMetronomeMenu({x: event.clientX, y: event.clientY}); } : undefined}
+                            {...button.handlers}
+                          >
+                            {Icon ? <Icon className={styles.editIcon} /> : "TAP"}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ))}
+                </div>
+              </section>
+  );
+
+  const infoView = <DeckInfo track={track} details={details} />;
+
+  const tempoSlider = (
+    <TempoSlider tempo={playback.tempo} onTempo={playback.setTempo}
+      idle={playback.idle} synced={synced} masterTempo={playback.masterTempo}
+      onMasterTempo={playback.setMasterTempo} onReset={resetTempo}
+      resetLocked={tempoResetLocked} onUnlock={() => setTempoResetLocked(false)} />
+  );
+
+  // The two-deck pad panel's views: the GRID view is the one-deck pad row's
+  // GRID mode, the others the one-deck cue list's panels, so a view chosen
+  // in either layout is the one the other shows.
+  const padView: PadView = padMode === "grid" ? "grid" : panel;
+  const choosePadView = (view: PadView) => {
+    if (view === "grid") {
+      setPadMode("grid");
+      return;
+    }
+    setPadMode("cue");
+    setPanel(view);
+  };
+
+  const hotCuePads = (
+    <DualHotCuePads
+      letters={PADS}
+      hot={hot}
+      styleOf={(cue) => cueStyle(undefined, cue, viewPrefs.hotCueColor)}
+      nameOf={(cue) => <CueName cue={cue} renaming={renamingCue} setRenaming={setRenamingCue}
+        canEdit={hot.canEdit} onSave={(text) => writeCue((edits) => edits.setCueComment(cue.id, text))} />}
+      editReason={hotCueEditReason}
+      onColourMenu={(event, cue) => setCueColorMenu({ x: event.clientX, y: event.clientY, cue })}
+    />
+  );
+
+  // MEMORY stores the cue point, ◀ ▶ call the memory cue either side of the
+  // playhead, ✕ deletes the one it is on — `Set Memory Cue`, `Call
+  // Previous/Next Memory Cue`, `Delete Memory Cue` in german.lang, on M, B, N
+  // and X in the Export key map. Calling needs no write and works read-only;
+  // the rest is disabled with the reason the menus give.
+  const memoryControls = (
+            <div className={styles.memory} aria-label="Memory cues">
+              <button
+                type="button"
+                className={styles.memoryLabel}
+                aria-label="Set memory cue"
+                title={tip(memoryCueEditReason ?? "Set Memory Cue (M)")}
+                disabled={!memory.canEdit}
+                onClick={memory.store}
+              >
+                MEMORY
+              </button>
+              <button
+                type="button"
+                className={styles.step}
+                aria-label="Previous memory cue"
+                title={tip("Call Previous Memory Cue (B)")}
+                disabled={playback.idle}
+                onClick={memory.callPrevious}
+              >
+                ◀
+              </button>
+              <button
+                type="button"
+                className={styles.step}
+                aria-label="Next memory cue"
+                title={tip("Call Next Memory Cue (N)")}
+                disabled={playback.idle}
+                onClick={memory.callNext}
+              >
+                ▶
+              </button>
+              <button
+                type="button"
+                className={styles.step}
+                aria-label="Delete memory cue"
+                title={tip(memoryCueEditReason ?? "Delete Memory Cue (X)")}
+                disabled={!memory.canEdit}
+                onClick={memory.deleteAtHead}
+              >
+                ✕
+              </button>
+            </div>
+  );
+
+  const memoryList = (
+          <div className={styles.cueList}>
+            {cuesFor(cues, panel).map((cue) => (
+              /* A row rather than a button, because the ✕ inside it is one:
+                 the row seeks, the ✕ deletes, and a button cannot hold a
+                 button. Keyed by the cue's id so a deleted row leaves rather
+                 than the one after it re-rendering as it. */
+              <div
+                key={cue.id || `m-${cue.positionMs}`}
+                role="button"
+                tabIndex={0}
+                className={styles.cueRow}
+                data-loop={cue.outMs > 0 ? "" : undefined}
+                onClick={() => callCue(cue)}
+                onContextMenu={memory.canEdit ? (event) => {
+                  event.preventDefault(); event.stopPropagation();
+                  setCueColorMenu({x: event.clientX, y: event.clientY, cue});
+                } : undefined}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === " ") {
+                    event.preventDefault();
+                    callCue(cue);
+                  }
+                }}
+              >
+                {cue.colour ? <span className={styles.memoryCueDot} style={{background: cue.colour}} aria-hidden /> : null}
+                <span className={styles.cueTime}>{memoryTime(cue.positionMs)}</span>
+                {/* rekordbox's MEMORY panel marks a saved loop after its time,
+                    orange, and red for the Active Loop (`Kind` 4):
+                    `MemoryCueComp::addCue` shows the button when the out
+                    point is set and toggles it on for kind 4 [OBS static,
+                    rekordbox 7 @0x1006864e8]. It is a toggle, tooltip "Set
+                    Active Loop" (`lookAndFeelChanged` @0x100685d14):
+                    `buttonClicked` @0x100685f80 asks to set it when off and
+                    to reset it when on (#577). */}
+                {cue.outMs > cue.positionMs ? (
+                  <button
+                    type="button"
+                    className={styles.cueLoopButton}
+                    aria-label="Set Active Loop"
+                    aria-pressed={cue.activeLoop === true}
+                    title={tip(memoryCueEditReason ?? "Set Active Loop")}
+                    disabled={!memory.canEdit || cue.id === ""}
+                    onClick={(event) => {
+                      // The row underneath calls the cue; the toggle is not
+                      // also a jump.
+                      event.stopPropagation();
+                      writeCue((edits) => edits.setActiveLoop(cue.id, cue.activeLoop !== true));
+                    }}
+                  >
+                    <CueLoopIcon
+                      className={styles.cueLoopIcon}
+                      data-testid="memory-cue-loop"
+                      data-active={cue.activeLoop ? "" : undefined}
+                    />
+                  </button>
+                ) : null}
+                <CueName cue={cue} renaming={renamingCue} setRenaming={setRenamingCue}
+                  canEdit={memory.canEdit} onSave={(text) => writeCue((edits) => edits.setCueComment(cue.id, text))} />
+                <button
+                  type="button"
+                  className={styles.cueDelete}
+                  aria-label={`Delete memory cue ${memoryTime(cue.positionMs)}`}
+                  title={tip(memoryCueEditReason ?? "Delete Memory Cue")}
+                  disabled={!memory.canEdit || cue.id === ""}
+                  onClick={(event) => {
+                    // The row underneath seeks; a delete is not also a jump.
+                    event.stopPropagation();
+                    memory.remove(cue);
+                  }}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+            {/* The boxes below the cues, so the panel is the same grid whether
+                the track has ten memory cues or none. Nothing to press: the
+                ✕ is drawn dimmed, as the capture draws it, and is not a
+                control. */}
+            {Array.from({ length: Math.max(0, MEMORY_ROWS - cuesFor(cues, panel).length) }, (_, i) => (
+              <div key={`empty-${i}`} className={styles.cueRow} data-blank="" aria-hidden>
+                <span className={styles.cueDelete}>✕</span>
+              </div>
+            ))}
+          </div>
+  );
+
+  const padContent = padView === "grid" ? gridEdit
+    : padView === "info" ? infoView
+      : padView === "memory" ? <div className={styles.memoryView}>{memoryControls}{memoryList}</div>
+        : hotCuePads;
+
   return (
     <section
       ref={shell}
@@ -2632,33 +2929,26 @@ export const Player = memo(function Player({
       aria-label={deck === "b" ? "Preview player B" : "Preview player"}
       data-armed={armed ? "" : undefined}
       data-empty={track ? undefined : ""}
-      // The transport is drawn elsewhere, so the deck is two columns wide
-      // rather than three.
-      data-shared={transportSlot ? "" : undefined}
-      // Deck B, which reads bottom-up so the two decks' waveforms meet at the
-      // line between them.
-      data-flipped={flipped || undefined}
       // The two-deck body, whose rows are DualDeck's.
       data-dual={dual || undefined}
-      data-tempo-slider={viewPrefs.tempoSlider || undefined}
+      // The one-deck tempo slider column; the two-deck control area has its own.
+      data-tempo-slider={(!dual && viewPrefs.tempoSlider) || undefined}
       data-droppable={takesDrop || undefined}
       onDragOver={dragOver}
       onDrop={drop}
     >
-      {transportSlot ? createPortal(transport, transportSlot) : transport}
+      {dual ? null : transport}
 
       <div className={styles.main}>
         {dual ? (
           <DualHead
+            deck={deck}
             track={track}
             positionSource={playback}
             total={total}
             sleeve={sleeve}
             keyControl={<KeyShift musicalKey={track ? formatKey(track.key, viewPrefs.keyDisplay) : ""}
               shift={playback.keyShift} disabled={playback.idle || !playback.shiftsKey} onChange={playback.setKeyShift} />}
-            bpmX100={Math.round(bpmX100 * playback.tempo)}
-            baseBpmX100={bpmX100}
-            onBpmChange={setDisplayedBpm}
             onBeatSync={beatSync}
             synced={syncOn}
             isMaster={isMaster}
@@ -2737,102 +3027,32 @@ export const Player = memo(function Player({
           <div className={styles.phrase} data-testid="player-phrase-off" aria-hidden />
         )}
 
-        {/* The control row comes before the detail in the two-deck body, as
-            the capture has it: the detail is the last row, and takes what is
-            left. */}
+        {/* The two-deck control area, under the phrase bar: its detail is in
+            the shell's band above both decks. */}
         {dual ? (
-          <DualControls
-            gridEditor={gridEditor}
-            readOnly={readOnly}
-            memory={memory}
-            quantize={quantize}
-            onQuantize={runQuantize}
-            loop={dualLoop}
+          <DualControlArea
+            deck={deck}
+            pads={<DualPadPanel view={padView} onView={choosePadView}>{padContent}</DualPadPanel>}
+            loop={<DualLoopCluster loop={dualLoop} jumps={jumpButtons} jumpSize={beatSize} />}
+            transport={<>{cueButton}{playButton}</>}
+            jog={<JogRing
+              bpm={<BpmReadout bpmX100={Math.round(bpmX100 * playback.tempo)} baseBpmX100={bpmX100} onBpmChange={setDisplayedBpm} />}
+              tempo={playback.tempo}
+              playing={playback.playing}
+              marker={jogMarker}
+            />}
+            buttons={<DualDeckButtons
+              quantize={quantize}
+              onQuantize={runQuantize}
+              masterTempo={viewPrefs.tempoSlider ? null : {
+                on: playback.masterTempo, disabled: playback.idle, onToggle: () => playback.setMasterTempo(!playback.masterTempo),
+              }}
+            />}
+            tempo={viewPrefs.tempoSlider ? tempoSlider : null}
           />
         ) : null}
 
-        <div className={styles.detailRow}>
-          {/* The two-deck layout's zoom is the shell's, one for the pair. */}
-          {dual ? null : (
-          <div className={styles.zoom} data-own-activation="">
-            <button type="button" aria-label="Zoom in" onClick={() => zoom(-1)}>+</button>
-            <button type="button" className={styles.rst} aria-label="Reset zoom" title={tip("Reset the zoom ratio")} onClick={() => setBars(DETAIL_BARS)}>RST</button>
-            <button type="button" aria-label="Zoom out" onClick={() => zoom(1)}>−</button>
-          </div>
-          )}
-          <div
-            ref={detailRef}
-            className={styles.detail}
-            data-testid="player-detail"
-            data-pcm={bars <= 0.5 || undefined}
-            onWheel={wheelZoom}
-            {...detailPress}
-          >
-            <div ref={scroller} className={styles.scroller}>
-              {track && hasWaveform ? (
-                <WaveformDetail
-                  // PCM and PWV7 have incompatible binary layouts. This is
-                  // the detail waveform the wheel zooms, so make its format
-                  // boundary a full unmount/remount; no canvas or async state
-                  // can then cross from one byte layout into the other.
-                  key={bars <= 0.5 ? "pcm" : "pwv7"}
-                  trackId={track.id}
-                  loadIntent={loadIntent}
-                  progress={anchor}
-                  span={span * OVERDRAW}
-                  durationMs={total * 1000}
-                  sourceOpening={sourceOpening}
-                  width={detail.width * OVERDRAW}
-                  height={detail.height}
-                  detail
-                  pcmWindow={bars <= 0.5 ? {
-                    // The canvas draws the same 2× viewport as PWV7, but the
-                    // decoder carries a two-second guard either side. That is
-                    // enough source audio around the playhead without writing
-                    // a permanent peak file.
-                    fromMs: Math.max(0, window.from * total * 1000 - 2000),
-                    toMs: Math.min(total * 1000, window.to * total * 1000 + 2000),
-                    drawFromMs: window.from * total * 1000,
-                    drawToMs: window.to * total * 1000,
-                  } : undefined}
-                  // In the 2 PLAYER layout the two details are halves that
-                  // meet at the line between the decks: deck A's rises from
-                  // it and deck B's, whose canvas is flipped, hangs from it
-                  // [OBS]. On its own the deck draws the centred waveform.
-                  half={dual ? "overlaid" : false}
-                  inset={waveInsetOf(dual)}
-                />
-              ) : null}
-              <BeatGrid
-                grid={grid}
-                beats={beats}
-                totalMs={total * 1000}
-                window={window}
-                everyBeat={showsEveryBeat(bars)}
-                fromMs={gridEditor.fromMs}
-                firstBarMs={firstBarMs}
-              />
-              {/* The edit boundary, while one is set: where the grid edits start. */}
-              {gridEditor.fromMs !== null && total > 0 ? (
-                <GridEditBoundary fromMs={gridEditor.fromMs} totalMs={total * 1000} window={window} />
-              ) : null}
-              <CueMarkers cues={cues} totalMs={total * 1000} band="detail" window={window} loop={playback.loop} />
-            </div>
-            {/* Bars elapsed, printed to the left of the playhead. Its text and
-                its position are both the frame loop's, so React renders it
-                empty and never touches it again. */}
-            {track && bpmX100 > 0 ? (
-              <span ref={barsLabel} className={styles.bars} data-testid="player-bars" />
-            ) : null}
-            {/* Fixed in the middle; the layer above scrolls under it. */}
-            <span
-              ref={detailHead}
-              className={styles.playhead}
-              data-testid="player-detail-head"
-              aria-hidden
-            />
-          </div>
-        </div>
+{dual ? (waveSlot ? createPortal(lane, waveSlot) : null) : detailRow}
 
         {dual ? null : (
         <div className={styles.pads}>
@@ -2859,43 +3079,7 @@ export const Player = memo(function Player({
 
           {padMode === "grid" ? (
             <div className={styles.gridRow}>
-              <section className={styles.editGroup} aria-label="Beat grid">
-                <span className={styles.sectionLabel}>GRID EDIT</span>
-                <div className={styles.editButtons}>
-                  {GRID_EDITS.map((group, at) => (
-                    <div key={group[0]?.id ?? at} className={styles.editPair}>
-                      {at === 1 ? (
-                        // The tempo the grid has under the playhead — or,
-                        // while tapping, the tempo the taps so far describe.
-                        <GridBpmField tapping={gridEditor.tapBpmX100 !== null} value={formatBpm(gridEditor.tapBpmX100 ?? gridBpmX100)} disabled={!gridEditor.canEdit} onCommit={gridEditor.setBpm} />
-                      ) : null}
-                      {group.map((edit) => {
-                        const button = gridButton(edit.id, gridEditor, hold, {
-                          metronome, metronomeLevel, metronomeBusy, toggleMetronome, cycleMetronomeVolume, idle: playback.idle, readOnly,
-                        }, t);
-                        // The padlock closes when the grid is locked.
-                        const Icon = edit.id === "lock" && button.pressed ? GridLockIcon : EDIT_ICONS[edit.id];
-                        return (
-                          <button
-                            key={edit.id}
-                            type="button"
-                            className={styles.editButton}
-                            aria-label={edit.id === "metronome" ? `Metronome volume: ${metronomeLevel}` : edit.label}
-                            data-metronome={edit.id === "metronome" ? metronomeLevel : undefined}
-                            disabled={button.disabled}
-                            aria-pressed={button.pressed}
-                            title={tip(button.title)}
-                            onContextMenu={edit.id === "cut-grid" ? event => { event.preventDefault(); setMetronomeMenu({x: event.clientX, y: event.clientY}); } : undefined}
-                            {...button.handlers}
-                          >
-                            {Icon ? <Icon className={styles.editIcon} /> : "TAP"}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  ))}
-                </div>
-              </section>
+              {gridEdit}
 
             </div>
           ) : (
@@ -2952,54 +3136,7 @@ export const Player = memo(function Player({
               })}
             </div>
 
-            {/* MEMORY stores the cue point, ◀ ▶ call the memory cue either
-                side of the playhead, ✕ deletes the one it is on — `Set Memory
-                Cue`, `Call Previous/Next Memory Cue`, `Delete Memory Cue` in
-                german.lang, on M, B, N and X in the Export key map. Calling
-                needs no write and works read-only; the rest is disabled with
-                the reason the menus give. */}
-            <div className={styles.memory} aria-label="Memory cues">
-              <button
-                type="button"
-                className={styles.memoryLabel}
-                aria-label="Set memory cue"
-                title={tip(memoryCueEditReason ?? "Set Memory Cue (M)")}
-                disabled={!memory.canEdit}
-                onClick={memory.store}
-              >
-                MEMORY
-              </button>
-              <button
-                type="button"
-                className={styles.step}
-                aria-label="Previous memory cue"
-                title={tip("Call Previous Memory Cue (B)")}
-                disabled={playback.idle}
-                onClick={memory.callPrevious}
-              >
-                ◀
-              </button>
-              <button
-                type="button"
-                className={styles.step}
-                aria-label="Next memory cue"
-                title={tip("Call Next Memory Cue (N)")}
-                disabled={playback.idle}
-                onClick={memory.callNext}
-              >
-                ▶
-              </button>
-              <button
-                type="button"
-                className={styles.step}
-                aria-label="Delete memory cue"
-                title={tip(memoryCueEditReason ?? "Delete Memory Cue (X)")}
-                disabled={!memory.canEdit}
-                onClick={memory.deleteAtHead}
-              >
-                ✕
-              </button>
-            </div>
+            {memoryControls}
 
             {/* AU/MA is "Change Auto Beat Loop/Manual Loop display" in
                 german.lang, and the `‹ 2 ›` beside it "Switch the page of
@@ -3159,15 +3296,11 @@ export const Player = memo(function Player({
       </div>
       {/* Display Tempo slider: a column of the deck's own, between the
           waveforms and the cue list, so it covers nothing. */}
-      {viewPrefs.tempoSlider ? (
-        <TempoSlider tempo={playback.tempo} onTempo={playback.setTempo}
-          idle={playback.idle} synced={synced} masterTempo={playback.masterTempo}
-          onMasterTempo={playback.setMasterTempo} onReset={resetTempo}
-          resetLocked={tempoResetLocked} onUnlock={() => setTempoResetLocked(false)} />
-      ) : null}
+      {!dual && viewPrefs.tempoSlider ? tempoSlider : null}
+      {dual ? null : (
       <aside className={styles.side} aria-label="Cue list">
         {panel === "info" ? (
-          <DeckInfo track={track} details={details} />
+          infoView
         ) : panel === "hotCue" ? (
           /* Eight slots, always: an empty one is a slot you can fill, and
              hiding it makes the list read as a shorter track. A row rather
@@ -3266,90 +3399,7 @@ export const Player = memo(function Player({
             })}
           </div>
         ) : (
-          <div className={styles.cueList}>
-            {cuesFor(cues, panel).map((cue) => (
-              /* A row rather than a button, because the ✕ inside it is one:
-                 the row seeks, the ✕ deletes, and a button cannot hold a
-                 button. Keyed by the cue's id so a deleted row leaves rather
-                 than the one after it re-rendering as it. */
-              <div
-                key={cue.id || `m-${cue.positionMs}`}
-                role="button"
-                tabIndex={0}
-                className={styles.cueRow}
-                data-loop={cue.outMs > 0 ? "" : undefined}
-                onClick={() => callCue(cue)}
-                onContextMenu={memory.canEdit ? (event) => {
-                  event.preventDefault(); event.stopPropagation();
-                  setCueColorMenu({x: event.clientX, y: event.clientY, cue});
-                } : undefined}
-                onKeyDown={(event) => {
-                  if (event.key === "Enter" || event.key === " ") {
-                    event.preventDefault();
-                    callCue(cue);
-                  }
-                }}
-              >
-                {cue.colour ? <span className={styles.memoryCueDot} style={{background: cue.colour}} aria-hidden /> : null}
-                <span className={styles.cueTime}>{memoryTime(cue.positionMs)}</span>
-                {/* rekordbox's MEMORY panel marks a saved loop after its time,
-                    orange, and red for the Active Loop (`Kind` 4):
-                    `MemoryCueComp::addCue` shows the button when the out
-                    point is set and toggles it on for kind 4 [OBS static,
-                    rekordbox 7 @0x1006864e8]. It is a toggle, tooltip "Set
-                    Active Loop" (`lookAndFeelChanged` @0x100685d14):
-                    `buttonClicked` @0x100685f80 asks to set it when off and
-                    to reset it when on (#577). */}
-                {cue.outMs > cue.positionMs ? (
-                  <button
-                    type="button"
-                    className={styles.cueLoopButton}
-                    aria-label="Set Active Loop"
-                    aria-pressed={cue.activeLoop === true}
-                    title={tip(memoryCueEditReason ?? "Set Active Loop")}
-                    disabled={!memory.canEdit || cue.id === ""}
-                    onClick={(event) => {
-                      // The row underneath calls the cue; the toggle is not
-                      // also a jump.
-                      event.stopPropagation();
-                      writeCue((edits) => edits.setActiveLoop(cue.id, cue.activeLoop !== true));
-                    }}
-                  >
-                    <CueLoopIcon
-                      className={styles.cueLoopIcon}
-                      data-testid="memory-cue-loop"
-                      data-active={cue.activeLoop ? "" : undefined}
-                    />
-                  </button>
-                ) : null}
-                <CueName cue={cue} renaming={renamingCue} setRenaming={setRenamingCue}
-                  canEdit={memory.canEdit} onSave={(text) => writeCue((edits) => edits.setCueComment(cue.id, text))} />
-                <button
-                  type="button"
-                  className={styles.cueDelete}
-                  aria-label={`Delete memory cue ${memoryTime(cue.positionMs)}`}
-                  title={tip(memoryCueEditReason ?? "Delete Memory Cue")}
-                  disabled={!memory.canEdit || cue.id === ""}
-                  onClick={(event) => {
-                    // The row underneath seeks; a delete is not also a jump.
-                    event.stopPropagation();
-                    memory.remove(cue);
-                  }}
-                >
-                  ✕
-                </button>
-              </div>
-            ))}
-            {/* The boxes below the cues, so the panel is the same grid whether
-                the track has ten memory cues or none. Nothing to press: the
-                ✕ is drawn dimmed, as the capture draws it, and is not a
-                control. */}
-            {Array.from({ length: Math.max(0, MEMORY_ROWS - cuesFor(cues, panel).length) }, (_, i) => (
-              <div key={`empty-${i}`} className={styles.cueRow} data-blank="" aria-hidden>
-                <span className={styles.cueDelete}>✕</span>
-              </div>
-            ))}
-          </div>
+          memoryList
         )}
         <div className={styles.sideTabs} role="tablist" aria-label="Cue list view">
           {PANELS.map((tab) => (
@@ -3367,6 +3417,7 @@ export const Player = memo(function Player({
           ))}
         </div>
       </aside>
+      )}
 
       {cueColorMenu ? <CueColorMenu
         x={cueColorMenu.x} y={cueColorMenu.y} memory={cueColorMenu.cue.memory}

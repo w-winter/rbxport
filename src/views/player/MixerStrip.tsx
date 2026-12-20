@@ -36,7 +36,7 @@ export interface DeckLoad {
 /**
  * How close to the middle the crossfader snaps.
  *
- * The centre is a position people aim for and cannot hit by hand on a 53pt
+ * The centre is a position people aim for and cannot hit by hand on a short
  * fader, so it is a detent — three pixels of it, which is under a millimetre.
  */
 const DETENT = 3;
@@ -131,15 +131,14 @@ function EqKnob({ deck, band }: { deck: DeckId; band: EqBand }) {
   );
 }
 
+/** One deck's channel: its gain block over its three bands. */
 const Channel = memo(function Channel({
-  deck, track, load, flipped, onTrimMute,
+  deck, track, load, onTrimMute,
 }: {
   deck: DeckId;
   track: string | null;
   load: number;
   onTrimMute?: ((deck: DeckId, muted: boolean) => void) | undefined;
-  /** Deck B's half is the mirror of deck A's, as the capture has it. */
-  flipped?: boolean;
 }) {
   const [trim, setTrim] = useState(1);
   const [autoGain, setAutoGain] = useState(false);
@@ -259,9 +258,9 @@ const Channel = memo(function Channel({
   );
 
   return (
-    <div className={styles.channel} data-flipped={flipped || undefined}>
-      {flipped ? bands : gain}
-      {flipped ? gain : bands}
+    <div className={styles.channel}>
+      {gain}
+      {bands}
     </div>
   );
 });
@@ -312,19 +311,24 @@ export function MixerStrip({ crossfade = 0.5, loaded, onCrossfade, onOffAirChang
     })().catch(() => {});
   }, []);
 
-  const move = useCallback((clientY: number) => {
+  const move = useCallback((clientX: number) => {
     const box = track.current?.getBoundingClientRect();
-    if (!box || box.height === 0) return;
-    const raw = (clientY - box.top) / box.height;
+    if (!box || box.width === 0) return;
+    const raw = (clientX - box.left) / box.width;
     const clamped = Math.min(Math.max(raw, 0), 1);
     // The detent, in the fader's own units.
-    const snap = DETENT / box.height;
+    const snap = DETENT / box.width;
     changePosition(Math.abs(clamped - 0.5) < snap ? 0.5 : clamped);
   }, [changePosition]);
 
+  // Deck A's channel on the left and deck B's on the right, each beside its
+  // deck, and the crossfader across the bottom, A to B, as on a mixer.
   return (
     <div className={styles.strip} role="group" aria-label="Mixer">
-      <Channel deck="a" track={loaded.a.track} load={loaded.a.load} onTrimMute={onTrimMute} />
+      <div className={styles.channels}>
+        <Channel deck="a" track={loaded.a.track} load={loaded.a.load} onTrimMute={onTrimMute} />
+        <Channel deck="b" track={loaded.b.track} load={loaded.b.load} onTrimMute={onTrimMute} />
+      </div>
       <div className={styles.fader}>
         <span className={styles.deckLabel}>A</span>
         <div
@@ -333,30 +337,29 @@ export function MixerStrip({ crossfade = 0.5, loaded, onCrossfade, onOffAirChang
           role="slider"
           tabIndex={0}
           aria-label="Crossfader"
-          aria-orientation="vertical"
+          aria-orientation="horizontal"
           aria-valuemin={0}
           aria-valuemax={1}
           aria-valuenow={Number(at.toFixed(2))}
           aria-valuetext={at === 0.5 ? "Both decks" : at < 0.5 ? "Towards A" : "Towards B"}
           onPointerDown={(event) => {
             event.currentTarget.setPointerCapture(event.pointerId);
-            move(event.clientY);
+            move(event.clientX);
           }}
           onPointerMove={(event) => {
             if (event.buttons === 0) return;
-            move(event.clientY);
+            move(event.clientX);
           }}
           onDoubleClick={() => changePosition(0.5)}
           onKeyDown={(event) => {
-            if (event.key === "ArrowUp") changePosition(Math.max(position.current - 0.05, 0));
-            if (event.key === "ArrowDown") changePosition(Math.min(position.current + 0.05, 1));
+            if (event.key === "ArrowLeft") changePosition(Math.max(position.current - 0.05, 0));
+            if (event.key === "ArrowRight") changePosition(Math.min(position.current + 0.05, 1));
           }}
         >
-          <span className={styles.faderHandle} style={{ top: `${at * 100}%` }} aria-hidden />
+          <span className={styles.faderHandle} style={{ left: `${at * 100}%` }} aria-hidden />
         </div>
         <span className={styles.deckLabel}>B</span>
       </div>
-      <Channel deck="b" track={loaded.b.track} load={loaded.b.load} flipped onTrimMute={onTrimMute} />
     </div>
   );
 }

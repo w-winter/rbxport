@@ -71,6 +71,7 @@ test("assigned downbeat keys reuse the existing button, deck scope and edit guar
   await page.locator('[role="gridcell"][data-col="title"]').nth(4).click();
   await page.keyboard.press("Shift+Enter");
   const b = page.getByRole("region", { name: "Preview player B", exact: true });
+  await b.getByRole("tab", { name: "GRID", exact: true }).click();
   await expect(b.getByRole("button", { name: "Mark the downbeat here", exact: true })).toBeEnabled();
   await page.keyboard.press("Shift+F8");
   await expect.poll(() => count(page)).toBe(5);

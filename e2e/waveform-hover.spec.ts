@@ -73,7 +73,8 @@ for (const mode of ["1 PLAYER", "2 PLAYER", "SIMPLE PLAYER"]) {
     await hover(page, overview, .2); await expect(ghost).toBeVisible();
     await expect.poll(() => elapsed(player)).toBe(kept);
     if (mode !== "SIMPLE PLAYER") {
-      const detail = player.getByTestId("player-detail");
+      // 2 PLAYER draws each deck's detail in its lane across the top.
+      const detail = (mode === "2 PLAYER" ? page.getByRole("region", { name: "Deck B waveform" }) : player).getByTestId("player-detail");
       await hover(page, detail, .8);
       await expect(detail.locator("[data-hover-head]")).toHaveCount(0);
       await expect(ghost).toBeHidden(); await expect.poll(() => elapsed(player)).toBe(kept);

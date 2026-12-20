@@ -39,7 +39,10 @@ test("device cue writes stay disabled while device grid editing remains availabl
   await expect(player(page).getByRole("button", { name: "Double the tempo", exact: true })).toBeEnabled();
   await page.getByRole("button", { name: "Layout", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER", exact: true }).click();
-  const dual = page.getByTestId("player-controls").first().getByRole("button", { name: "Set memory cue", exact: true });
+  // The two-deck pad panel's MEMORY view holds MEMORY.
+  const controls = page.getByTestId("player-controls").first();
+  await controls.getByRole("tab", { name: "MEMORY", exact: true }).click();
+  const dual = controls.getByRole("button", { name: "Set memory cue", exact: true });
   await expect(dual).toBeDisabled();
   await expect(dual).toHaveAttribute("title", "That track is not in the library.");
 });

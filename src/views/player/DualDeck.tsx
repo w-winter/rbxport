@@ -1,41 +1,36 @@
-import { useHoldRepeat } from "./useHoldRepeat";
-import type { GridEditorActions } from "./useGridEditor";
 /**
- * What a deck draws in the two-deck layouts and nowhere else.
+ * What a deck draws in the 2 PLAYER layout and nowhere else.
  *
- * rekordbox's 2 PLAYER deck is not the 1 PLAYER deck at half height. Its title
- * row carries the sleeve, the sync buttons and the readouts together; its
- * overview runs the deck's full width; and it has no pad row at all — a single
- * control row of grid, MEMORY, loop and tempo buttons sits between the phrase
- * bar and a detail waveform that takes everything left. Every size here is a
- * `playerDual*` token scanned off the 2 PLAYER capture with both decks loaded
- * (`docs/screenshots`, Screenshot 2026-09-08 at 3.00.12 PM).
+ * The layout follows rekordbox's two-deck horizontal arrangement, a CDJ, a
+ * mixer and a CDJ side by side: both detail waveforms run the window's width
+ * above the decks (the shell draws that band), and under it each deck is a
+ * title row, its overview and phrase bar, and a control area. The control
+ * area reads CUE and PLAY, the jog ring, then Q and MT, the way a CDJ does on
+ * both decks, with the loop controls and the pad panel on the deck's outer
+ * side: deck 1's on its left, deck 2's on its right.
  *
  * `Player` still owns the deck: the engine, the cues, the frame loop and the
- * keys. These are the rows it draws when it is told `dual`, given the values
- * it already holds.
+ * keys. These are the pieces it draws when it is told `dual`, given the values
+ * and the controls it already holds.
  */
-import { memo, type ReactNode } from "react";
+import { memo, useState, type CSSProperties, type MouseEvent, type ReactNode, type Ref } from "react";
 
-import type { RowDto } from "@/ipc/types";
+import type { Cue, DeckId, RowDto } from "@/ipc/types";
 import { LoopInIcon, LoopOutIcon, MagnifierMinusIcon, MagnifierPlusIcon } from "@/components/icons";
 import { LOOP_BEATS_MAX, LOOP_BEATS_MIN, loopBeatsLabel } from "@/lib/player";
-import { READ_ONLY_REASON } from "./useMemoryCues";
 import styles from "./DualDeck.module.css";
-import { BpmReadout } from "./BpmReadout";
 import { TimeReadouts, type PositionSource } from "./TimeReadouts";
+import type { HotCueActions } from "./useHotCues";
 import { useTooltip } from "@/store/usePreferences";
 
 export interface DualHeadProps {
+  deck: DeckId;
   track: RowDto | null;
   positionSource: PositionSource;
   total: number;
   /** The sleeve button, which `Player` builds because it owns load and eject. */
   sleeve: ReactNode;
   keyControl: ReactNode;
-  bpmX100: number;
-  baseBpmX100: number;
-  onBpmChange: (bpm: number) => void;
   /**
    * BEAT SYNC: pull this deck to the master. The master's own can be lit as
    * well, as in rekordbox, so it follows when the other deck takes MASTER.
@@ -48,19 +43,17 @@ export interface DualHeadProps {
 }
 
 /**
- * The title row: sleeve, title over artist, and at the right two rows of
- * controls — KEY SYNC and BEAT SYNC over the readouts, the key shift and
- * MASTER.
- *
- * Deck B draws the same row at the bottom of its panel; the stylesheet moves
- * it there, and the row itself is the same either way up.
+ * The title row: the deck's number, the sleeve, title over artist, and at the
+ * right two rows of controls, KEY SYNC and BEAT SYNC over the key shift and
+ * MASTER, with the times beside them. The BPM is the jog ring's.
  */
 export const DualHead = memo(function DualHead({
-  track, positionSource, total, sleeve, keyControl, bpmX100, baseBpmX100, onBpmChange, onBeatSync, synced, isMaster, onMaster,
+  deck, track, positionSource, total, sleeve, keyControl, onBeatSync, synced, isMaster, onMaster,
 }: DualHeadProps) {
   const tip = useTooltip();
   return (
     <div className={styles.head} data-testid="player-head-row">
+      <span className={styles.deckNumber} aria-hidden>{deck === "a" ? "1" : "2"}</span>
       {sleeve}
       <div className={styles.text}>
         <span className={styles.title} data-testid="player-title">
@@ -71,25 +64,11 @@ export const DualHead = memo(function DualHead({
         </span>
       </div>
       <div className={styles.right}>
-        {/* Rekordbox's readouts, hairline-separated: the remaining and
-            elapsed times share a cell, then the key, then the BPM. Drawn
-            only with a track, as the one-deck title row does. */}
         <div className={styles.readouts}>
-          {track ? (
-            <>
-              <span className={styles.cell}>
-                <TimeReadouts source={positionSource} total={total} classes={styles} />
-              </span>
-              <BpmReadout className={styles.cell} bpmX100={bpmX100} baseBpmX100={baseBpmX100} onBpmChange={onBpmChange} />
-            </>
-          ) : null}
+          {track ? <TimeReadouts source={positionSource} total={total} classes={styles} /> : null}
         </div>
         {/* KEY SYNC shifts the key to the master's — "Enable/Disable Key
-            Sync." in german.lang. There is no key shifting in the engine, so
-            it is drawn and inert, with the reason. The capture lights deck A's
-            BEAT SYNC blue: in rekordbox it is a toggle that keeps the deck
-            following the master. Here it is a press that matches the deck
-            once, so it is never lit — a lit toggle that is not one would lie. */}
+            Sync." in german.lang. It is drawn and inert, with the reason. */}
         <button
           type="button"
           className={styles.syncButton}
@@ -133,19 +112,275 @@ export const DualHead = memo(function DualHead({
   );
 });
 
-export interface DualControlsProps {
-  gridEditor: GridEditorActions;
-  readOnly: boolean;
-  /** MEMORY, the one memory-cue control the row draws; the rest stay on keys. */
-  memory: {
-    canEdit: boolean;
-    editReason?: string | undefined;
-    store: () => void;
+/** The control area's parts, placed by deck: see the module comment. */
+export interface DualControlAreaProps {
+  deck: DeckId;
+  /** The pad panel: `DualPadPanel`. */
+  pads: ReactNode;
+  /** The loop and beat jump controls: `DualLoopCluster`. */
+  loop: ReactNode;
+  /** CUE over PLAY. */
+  transport: ReactNode;
+  /** `JogRing`. */
+  jog: ReactNode;
+  /** Q and MT. */
+  buttons: ReactNode;
+  /** The tempo slider, while Display Tempo slider is on; null takes its column away. */
+  tempo: ReactNode | null;
+}
+
+export function DualControlArea({ deck, pads, loop, transport, jog, buttons, tempo }: DualControlAreaProps) {
+  return (
+    <div
+      className={styles.controlArea}
+      data-deck={deck}
+      data-tempo={tempo === null ? undefined : ""}
+      data-testid="player-controls"
+    >
+      <div className={styles.padsArea}>{pads}</div>
+      <div className={styles.loopArea}>{loop}</div>
+      <div className={styles.transportArea} role="group" aria-label={deck === "b" ? "Deck B transport" : "Deck A transport"}>
+        {transport}
+      </div>
+      <div className={styles.jogArea}>{jog}</div>
+      <div className={styles.buttonArea}>{buttons}</div>
+      {tempo === null ? null : <div className={styles.tempoArea}>{tempo}</div>}
+    </div>
+  );
+}
+
+/** What the pad panel shows: the hot cue pads, the memory cue list, the grid editor or the track's information. */
+export type PadView = "hotCue" | "memory" | "grid" | "info";
+
+const PAD_VIEWS: readonly { id: PadView; label: string }[] = [
+  { id: "hotCue", label: "HOT CUE" },
+  { id: "memory", label: "MEMORY" },
+  { id: "grid", label: "GRID" },
+  { id: "info", label: "INFO" },
+];
+
+/** The pad panel: the chosen view, with the switch between views under it. */
+export function DualPadPanel({ view, onView, children }: { view: PadView; onView: (view: PadView) => void; children: ReactNode }) {
+  return (
+    <div className={styles.padPanel}>
+      <div className={styles.padBody} data-view={view}>{children}</div>
+      <div className={styles.padTabs} role="tablist" aria-label="Pad panel">
+        {PAD_VIEWS.map((tab) => (
+          <button
+            key={tab.id}
+            type="button"
+            role="tab"
+            aria-selected={view === tab.id}
+            className={styles.padTab}
+            data-on={view === tab.id || undefined}
+            onClick={() => onView(tab.id)}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The HOT CUE view: the pads in two columns, A to D down the first and E to
+ * H down the second, as rekordbox lays them out, each with its cue's name.
+ * A set pad calls its cue and an empty one sets it at the playhead, as the
+ * one-deck pads do; ✕ clears a set pad, a right-click picks its colour, and
+ * dragging it onto another pad moves the cue there, as the cue list does.
+ */
+export function DualHotCuePads({ letters, hot, styleOf, nameOf, editReason, onColourMenu }: {
+  letters: readonly string[];
+  hot: HotCueActions;
+  /** The pad's colour, as `cueStyle` gives it. */
+  styleOf: (cue: Cue | null) => CSSProperties;
+  /** The cue's name, renamed in place on a double click. */
+  nameOf: (cue: Cue) => ReactNode;
+  /** Why an empty pad cannot be set, when it cannot. */
+  editReason: string | undefined;
+  onColourMenu: (event: MouseEvent, cue: Cue) => void;
+}) {
+  const tip = useTooltip();
+  /** The pad being dragged, and the pad it is over. */
+  const [dragSlot, setDragSlot] = useState<string | null>(null);
+  const [dropSlot, setDropSlot] = useState<string | null>(null);
+  const endDrag = () => {
+    setDragSlot(null);
+    setDropSlot(null);
   };
+  return (
+    <div className={styles.hotPads} aria-label="Hot cues">
+      {letters.map((letter) => {
+        const cue = hot.at(letter);
+        return (
+          <HotPad
+            key={letter}
+            letter={letter}
+            cue={cue}
+            hot={hot}
+            style={styleOf(cue)}
+            name={cue ? nameOf(cue) : null}
+            emptyTitle={tip(editReason ?? `Set Hot Cue ${letter}`)}
+            onColourMenu={onColourMenu}
+            drag={{
+              dragging: dragSlot === letter,
+              target: dragSlot !== null && dragSlot !== letter && dropSlot === letter,
+              active: dragSlot !== null,
+              start: () => setDragSlot(letter),
+              end: endDrag,
+              over: () => setDropSlot(letter),
+              leave: () => setDropSlot((over) => (over === letter ? null : over)),
+              drop: () => {
+                if (dragSlot !== null) hot.move(dragSlot, letter);
+                endDrag();
+              },
+            }}
+          />
+        );
+      })}
+    </div>
+  );
+}
+
+/** A pad's part in a drag between pads, which `DualHotCuePads` holds. */
+interface PadDrag {
+  /** This pad is the one being dragged. */
+  dragging: boolean;
+  /** Another pad is being dragged over this one. */
+  target: boolean;
+  /** Some pad is being dragged. */
+  active: boolean;
+  start: () => void;
+  end: () => void;
+  over: () => void;
+  leave: () => void;
+  drop: () => void;
+}
+
+/** One pad: its letter, its cue's name, and ✕ while it holds a cue that can be cleared. */
+function HotPad({ letter, cue, hot, style, name, emptyTitle, drag, onColourMenu }: {
+  letter: string;
+  cue: Cue | null;
+  hot: HotCueActions;
+  style: CSSProperties;
+  name: ReactNode;
+  emptyTitle: string | undefined;
+  drag: PadDrag;
+  onColourMenu: (event: MouseEvent, cue: Cue) => void;
+}) {
+  const live = cue !== null || hot.canEdit;
+  const editable = cue !== null && hot.canEdit && cue.id !== "";
+  const press = () => hot.press(letter);
+  return (
+    <div
+      role="button"
+      tabIndex={live ? 0 : -1}
+      className={styles.hotPad}
+      aria-label={`Hot cue ${letter}`}
+      aria-disabled={live ? undefined : true}
+      data-set={cue ? "" : undefined}
+      data-dragging={drag.dragging ? "" : undefined}
+      data-drop={drag.target ? "" : undefined}
+      style={style}
+      title={cue ? undefined : emptyTitle}
+      draggable={editable}
+      onDragStart={(event) => {
+        if (!editable) return;
+        event.dataTransfer.effectAllowed = "move";
+        event.dataTransfer.setData("text/plain", `hot-cue:${letter}`);
+        drag.start();
+      }}
+      onDragEnd={drag.end}
+      onDragOver={(event) => {
+        if (!drag.active) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "move";
+        drag.over();
+      }}
+      onDragLeave={drag.leave}
+      onDrop={(event) => {
+        if (!drag.active) return;
+        event.preventDefault();
+        drag.drop();
+      }}
+      onClick={live ? press : undefined}
+      onContextMenu={(event) => {
+        // Over an empty pad, or a read-only library, the browser's own menu.
+        if (cue === null || !hot.canEdit) return;
+        event.preventDefault();
+        event.stopPropagation();
+        onColourMenu(event, cue);
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        press();
+      }}
+    >
+      <span className={styles.hotLetter}>{letter}</span>
+      {name}
+      {editable ? <PadClear letter={letter} onClear={() => hot.clear(letter)} /> : null}
+    </div>
+  );
+}
+
+/** A pad's ✕, shown over a set pad while the pointer is on it. */
+function PadClear({ letter, onClear }: { letter: string; onClear: () => void }) {
+  const tip = useTooltip();
+  return (
+    <button
+      type="button"
+      className={styles.hotClear}
+      aria-label={`Clear hot cue ${letter}`}
+      title={tip(`Clear Hot Cue ${letter}`)}
+      onClick={(event) => {
+        // The pad underneath calls the cue; a clear is not also a jump.
+        event.stopPropagation();
+        onClear();
+      }}
+    >
+      ✕
+    </button>
+  );
+}
+
+/**
+ * Q and MT, right of the jog ring. `masterTempo` is null while the tempo
+ * slider is showing, which carries its own MASTER TEMPO beside this column.
+ */
+export function DualDeckButtons({ quantize, onQuantize, masterTempo }: {
   quantize: boolean;
   onQuantize: () => void;
-  /** The loop controls. `Player` owns the loop; the row only draws it. */
-  loop: DualLoop;
+  masterTempo: { on: boolean; disabled: boolean; onToggle: () => void } | null;
+}) {
+  return (
+    <>
+      <button
+        type="button"
+        className={styles.chip}
+        aria-label="Quantize"
+        aria-pressed={quantize}
+        data-on={quantize ? "" : undefined}
+        onClick={onQuantize}
+      >
+        Q
+      </button>
+      {masterTempo ? (
+        <button
+          type="button"
+          className={styles.chip}
+          aria-label="Master tempo"
+          aria-pressed={masterTempo.on}
+          data-on={masterTempo.on ? "" : undefined}
+          disabled={masterTempo.disabled}
+          onClick={masterTempo.onToggle}
+        >
+          MT
+        </button>
+      ) : null}
+    </>
+  );
 }
 
 export interface DualLoop {
@@ -181,71 +416,17 @@ export interface DualLoop {
 }
 
 /**
- * The control row, which stands in for the pad row of the one-deck layout.
- *
- * Left to right, as the capture has it: the three grid-shift buttons, MEMORY,
- * AU | MA, the loop length with a step either side,
- * the two loop buttons; then at the right, Q. The grid buttons
- * use the shared grid editor, and the loop buttons drive `Player`'s loop.
+ * The loop length with a step either side, AU | MA, IN and OUT, and under
+ * them the beat jump: `Player`'s own jump buttons and size menu.
  */
-export const DualControls = memo(function DualControls({
-  gridEditor, readOnly, memory, quantize, onQuantize, loop,
-}: DualControlsProps) {
-  const hold = useHoldRepeat();
-  const gridReason = "Edit the beat grid";
+export const DualLoopCluster = memo(function DualLoopCluster({ loop, jumps, jumpSize }: {
+  loop: DualLoop;
+  jumps: ReactNode;
+  jumpSize: ReactNode;
+}) {
   const tip = useTooltip();
   return (
-    <div className={styles.controls} role="group" aria-label="Deck controls" data-testid="player-controls">
-      <div className={styles.group}>
-        <button type="button" className={styles.icon} aria-label="Shift the grid earlier" {...hold(repeat => gridEditor.shift(-1, repeat))} disabled={!gridEditor.canEdit || gridEditor.fromMs !== null} title={tip(gridReason)}>
-          <span className={styles.gridGlyph} data-dir="back" aria-hidden />
-        </button>
-        <button type="button" className={styles.mark} aria-label="Mark the downbeat here" onClick={gridEditor.mark} disabled={!gridEditor.canEdit || gridEditor.fromMs !== null} title={tip(gridReason)}>
-          <span className={styles.markGlyph} aria-hidden />
-        </button>
-        <button type="button" className={styles.icon} aria-label="Shift the grid later" {...hold(repeat => gridEditor.shift(1, repeat))} disabled={!gridEditor.canEdit || gridEditor.fromMs !== null} title={tip(gridReason)}>
-          <span className={styles.gridGlyph} data-dir="forward" aria-hidden />
-        </button>
-      </div>
-
-      {/* MEMORY stores the cue point: `Set Memory Cue` in german.lang, on M.
-          The capture draws MEMORY alone — no ◀ ▶ ✕ beside it — so calling and
-          deleting stay on their keys, B, N and X. */}
-      <button
-        type="button"
-        className={styles.memory}
-        aria-label="Set memory cue"
-        title={tip(memory.editReason ?? (readOnly ? READ_ONLY_REASON : "Set Memory Cue (M)"))}
-        disabled={!memory.canEdit}
-        onClick={memory.store}
-      >
-        MEMORY
-      </button>
-
-      {/* AU | MA: "Change Auto Beat Loop/Manual Loop display" in german.lang. */}
-      <div className={styles.group} role="group" aria-label="Loop mode">
-        <button
-          type="button"
-          className={styles.chip}
-          data-on={loop.mode === "auto" || undefined}
-          aria-pressed={loop.mode === "auto"}
-          title={tip("Auto Beat Loop")}
-          onClick={() => loop.onMode("auto")}
-        >
-          AU
-        </button>
-        <button
-          type="button"
-          className={styles.chip}
-          data-on={loop.mode === "manual" || undefined}
-          aria-pressed={loop.mode === "manual"}
-          title={tip("Manual Loop")}
-          onClick={() => loop.onMode("manual")}
-        >
-          MA
-        </button>
-      </div>
-
+    <div className={styles.loopCluster}>
       {/* The beat loop length — "Switch the page of beat length" in
           german.lang. The field starts a loop of that length, or exits the
           beat loop it lit; a memory, hot or manual loop that plays becomes
@@ -268,10 +449,34 @@ export const DualControls = memo(function DualControls({
         <button type="button" className={styles.step} aria-label="Longer loop" disabled={loop.beats >= LOOP_BEATS_MAX} onClick={loop.onLonger}>›</button>
       </div>
 
+      {/* AU | MA: "Change Auto Beat Loop/Manual Loop display" in german.lang. */}
+      <div className={styles.pair} role="group" aria-label="Loop mode">
+        <button
+          type="button"
+          className={styles.chip}
+          data-on={loop.mode === "auto" || undefined}
+          aria-pressed={loop.mode === "auto"}
+          title={tip("Auto Beat Loop")}
+          onClick={() => loop.onMode("auto")}
+        >
+          AU
+        </button>
+        <button
+          type="button"
+          className={styles.chip}
+          data-on={loop.mode === "manual" || undefined}
+          aria-pressed={loop.mode === "manual"}
+          title={tip("Manual Loop")}
+          onClick={() => loop.onMode("manual")}
+        >
+          MA
+        </button>
+      </div>
+
       {/* Loop In and Loop Out — german.lang's names. In AU, IN starts a beat
           loop of the length above; in MA, IN and OUT set its ends. OUT with
           no IN waiting is RELOOP/EXIT. */}
-      <div className={styles.loops} role="group" aria-label="Loop">
+      <div className={styles.pair} role="group" aria-label="Loop">
         <button
           type="button"
           className={styles.icon}
@@ -296,27 +501,50 @@ export const DualControls = memo(function DualControls({
         </button>
       </div>
 
-      <span className={styles.spacer} />
-
-      <button
-        type="button"
-        className={styles.chip}
-        aria-label="Quantize"
-        aria-pressed={quantize}
-        data-on={quantize ? "" : undefined}
-        onClick={onQuantize}
-      >
-        Q
-      </button>
+      <div className={`${styles.pair} ${styles.jump}`} role="group" aria-label="Beat jump">{jumps}</div>
+      <div className={styles.jumpSize}>{jumpSize}</div>
     </div>
   );
 });
 
+/** How far a CDJ's platter turns in a second at 33⅓ rpm: one turn every 1.8 s. */
+export const JOG_DEGREES_PER_SECOND = 200;
+
+/** The tempo as the ring prints it: "0.00%", or signed to the hundredth of a percent. */
+function tempoPercent(tempo: number): string {
+  const hundredths = Math.round((tempo - 1) * 10_000);
+  if (hundredths === 0) return "0.00%";
+  return `${hundredths > 0 ? "+" : "-"}${(Math.abs(hundredths) / 100).toFixed(2)}%`;
+}
+
 /**
- * The zoom cluster the pair shares: + over the centre line, − under it, RST
- * between. The capture draws one for both decks, floating over the two
- * detail waveforms where they meet, so it belongs to the shell rather than to
- * either deck; pressing it zooms both.
+ * The jog ring: the BPM at its centre with the tempo under it, and a marker
+ * that turns with the track's position, as a CDJ's platter does. It shows,
+ * and does not take input; the BPM in it is still edited by a double click.
+ * `marker` is the element the frame loop turns.
+ */
+export function JogRing({ bpm, tempo, playing, marker }: {
+  bpm: ReactNode;
+  tempo: number;
+  playing: boolean;
+  marker: Ref<HTMLSpanElement>;
+}) {
+  return (
+    <div className={styles.jog} data-playing={playing || undefined}>
+      <span ref={marker} className={styles.jogTurn} aria-hidden>
+        <span className={styles.jogDot} />
+      </span>
+      <div className={styles.jogFace}>
+        {bpm}
+        <span className={styles.jogTempo} data-testid="player-tempo-percent">{tempoPercent(tempo)}</span>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The zoom cluster the pair shares: + over RST over −, at the left of the
+ * two detail waveforms. Pressing it zooms both.
  *
  * RST is "Reset the zoom ratio" (rekordbox 7.2.18 manual p.75), and it resets
  * both: `djplay::WaveViewArea::buttonClicked` @0x100c95708 calls

@@ -91,63 +91,47 @@
    measured: the pad bar ends at 335pt and the track list starts at 338pt. A
    border on the player drew a line in the panel colour instead. */
 .decks { display: grid; }
-/* The mixer strip runs down the left of both decks, spanning them: it is one
-   strip for the pair, not one per deck. A measured black column separates it
-   from the transport, and the decks start on its far edge. */
+/* Two decks: both detail waveforms across the top, then deck A, the mixer and
+   deck B side by side, a CDJ, a mixer and a CDJ, as rekordbox's two-deck
+   horizontal layout has them. The band keeps the measured two-deck height:
+   the browser takes the vertical slack either way. */
 .decks[data-mixer] {
-  position: relative;
-  grid-template-columns: auto var(--s-mixer-gutter-w) auto 1fr;
-  grid-template-areas: "rail gap mixer a" "rail gap mixer b" "gutter gutter gutter gutter";
-  /* The pair is shorter than two single decks: the capture measures the
-     two-deck band at 420pt against the 279 one deck gets, so each deck here is
-     210 and the waveforms are shorter with it. That is what rekordbox does —
-     the browser takes the vertical slack either way. */
-  grid-template-rows: 1fr 1fr auto;
+  grid-template-columns: minmax(0, 1fr) var(--s-dual-mixer-w) minmax(0, 1fr);
+  grid-template-rows: var(--s-dual-wave-h) minmax(0, 1fr) auto;
+  grid-template-areas: "waves waves waves" "a mixer b" "gutter gutter gutter";
+  column-gap: var(--s-mixer-gutter-w);
+  row-gap: var(--s-mixer-gutter-w);
   height: calc(var(--s-player-dual-h) + var(--s-player-gutter-h));
+  background: var(--c-black);
 }
-.decks[data-mixer] > :nth-child(1) { grid-area: rail; }
-.decks[data-mixer] > :nth-child(2) { grid-area: mixer; }
-.decks[data-mixer] > :nth-child(3) { grid-area: a; }
+.decks[data-mixer] > :nth-child(1) { grid-area: waves; }
+.decks[data-mixer] > :nth-child(2) { grid-area: a; }
+.decks[data-mixer] > :nth-child(3) { grid-area: mixer; }
 .decks[data-mixer] > :nth-child(4) { grid-area: b; }
 .decks[data-mixer] > .playerGutter { grid-area: gutter; }
-/* The pair's zoom cluster, over the decks' column at its centre line: the
-   slot is the decks' area, and the cluster places itself inside it. */
-.decks[data-mixer] > .zoomSlot {
-  grid-area: a / a / b / b;
-  position: relative;
-  pointer-events: none;
-  z-index: 3;
-}
 
-/* The shared transport column: deck A's half above deck B's, each exactly
-   half the pair's height, at the width the two-player capture measures. The
-   halves are placed rather than stacked so DUAL CONTROL between them takes
-   nothing from either — each deck's transport measures its controls from its
-   own outer edge. */
-.deckRail {
-  position: relative;
-  width: var(--s-mixer-transport-w);
-  background: var(--c-panel);
-}
-.transportSlot {
-  position: absolute;
-  left: 0;
-  right: 0;
-  height: 50%;
+/* The two lanes, deck A's over deck B's, with the zoom and DUAL CONTROL in a
+   column down their left. Each deck draws its own detail into its lane. */
+.waveBand {
   display: grid;
+  grid-template-columns: var(--s-dual-wave-tools-w) minmax(0, 1fr);
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  row-gap: 1px;
   min-height: 0;
 }
-.transportSlot:first-child { top: 0; }
-.transportSlot:last-child { bottom: 0; }
+.waveTools {
+  grid-row: 1 / 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-dual-control-gap);
+  background: var(--c-panel);
+}
+.waveSlot { display: grid; min-width: 0; min-height: 0; }
 
-/* DUAL CONTROL, on the centre line between the two halves of the column —
-   which is where the two-player capture draws it, at the glyph's measured
-   size. */
+/* DUAL CONTROL, under the zoom, at the glyph's measured size. */
 .dual {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  translate: -50% -50%;
   display: grid;
   place-items: center;
   width: var(--s-mixer-dual-w);
@@ -157,13 +141,9 @@
   background: none;
   color: var(--c-icon-off);
   cursor: pointer;
-  z-index: 1;
 }
 .dual[data-on] { color: var(--c-icon-on); }
 .dualGlyph { width: var(--s-mixer-dual-w); height: var(--s-mixer-dual-h); }
-/* The portalled transport fills its half rather than sitting at its own
-   height, so the two halves meet in the middle. */
-.transportSlot > * { height: 100%; }
 .playerGutter { height: var(--s-player-gutter-h); background: var(--c-black); }
 
 /* The Horizontal Sub-Browser: the browser row gains a second line for it, under

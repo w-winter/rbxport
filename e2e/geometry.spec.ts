@@ -10,7 +10,7 @@
  * a failure here means either the layout drifted or a token changed without
  * the interface following it.
  */
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 /** Reads a token from the running page, so the test and the app agree. */
 async function token(page: Page, name: string): Promise<number> {
@@ -333,42 +333,38 @@ test("the player carries the controls a deck has", async ({ page }) => {
   await expect(player.getByRole("tab", { name: "INFO" })).toBeVisible();
 });
 
-test("the mixer strip is the measured width, and its buttons the measured size", async ({
-  page,
-}) => {
-  // Scanned off the two-player capture: the strip x 72.5..120.5pt, the kill
-  // buttons x 78.5..114.5pt and 15pt tall on a 20pt pitch. RBXport adds a
-  // column of EQ knobs beside the kill buttons, which widens the strip.
+test("the mixer's channels sit side by side, over a crossfader that runs across", async ({ page }) => {
+  // The kill buttons keep the two-player capture's size and pitch: 36x15 on
+  // a 20pt pitch, with a column of EQ knobs beside them.
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
   const mixer = page.getByRole("group", { name: "Mixer" });
   await expect(mixer).toBeVisible();
+  const bounds = async (locator: Locator) => {
+    const found = await locator.boundingBox();
+    if (found === null) throw new Error(`${locator.toString()} has no box`);
+    return found;
+  };
+  expect((await bounds(mixer)).width).toBeCloseTo(await token(page, "--s-dual-mixer-w"), 0);
 
-  const box = await mixer.boundingBox();
-  const knobColumn = await token(page, "--s-mixer-knob-size") + await token(page, "--s-mixer-band-gap");
-  expect(box?.width).toBeCloseTo(await token(page, "--s-mixer-strip-w") + knobColumn, 0);
-
-  const high = mixer.getByRole("button", { name: "HIGH" }).first();
-  const mid = mixer.getByRole("button", { name: "MID" }).first();
-  const band = await high.boundingBox();
-  expect(band?.width).toBeCloseTo(await token(page, "--s-mixer-band-w"), 0);
-  expect(band?.height).toBeCloseTo(await token(page, "--s-mixer-band-h"), 0);
-
-  // The pitch is the button plus its gap, which is what the capture measures.
-  const next = await mid.boundingBox();
+  const highA = await bounds(mixer.getByRole("button", { name: "HIGH" }).first());
+  const highB = await bounds(mixer.getByRole("button", { name: "HIGH" }).last());
+  const midA = await bounds(mixer.getByRole("button", { name: "MID" }).first());
+  const lowA = await bounds(mixer.getByRole("button", { name: "LOW" }).first());
+  expect(highA.width).toBeCloseTo(await token(page, "--s-mixer-band-w"), 0);
+  expect(highA.height).toBeCloseTo(await token(page, "--s-mixer-band-h"), 0);
   const pitch = await token(page, "--s-mixer-band-h") + await token(page, "--s-mixer-band-gap");
-  expect((next?.y ?? 0) - (band?.y ?? 0)).toBeCloseTo(pitch, 0);
+  expect(midA.y - highA.y).toBeCloseTo(pitch, 0);
+  // Deck A's channel on the left, deck B's on the right, level with it.
+  expect(highB.y).toBeCloseTo(highA.y, 0);
+  expect(highB.x).toBeGreaterThan(highA.x + highA.width);
 
-  const fader = mixer.getByRole("slider", { name: "Crossfader" });
-  const travel = await fader.boundingBox();
-  expect(travel?.height).toBeCloseTo(await token(page, "--s-mixer-fader-h"), 0);
-  expect(travel?.width).toBeCloseTo(await token(page, "--s-mixer-fader-handle-w"), 0);
+  const fader = await bounds(mixer.getByRole("slider", { name: "Crossfader" }));
+  expect(fader.width).toBeGreaterThan(fader.height);
+  expect(fader.y).toBeGreaterThan(lowA.y + lowA.height);
 });
 
-test("deck B reads bottom-up, and its waveforms are the mirror of deck A's", async ({ page }) => {
-  // The two-deck layout mirrors the pair about the line between them: deck A's
-  // title at the top of the pair and deck B's at the bottom, with the two
-  // detail waveforms meeting in the middle.
+test("both decks read the same way up, and draw their waveforms upright", async ({ page }) => {
   await page.getByRole("button", { name: "Layout" }).click();
   await page.getByRole("menuitemradio", { name: "2 PLAYER" }).click();
   // A track on each deck, so both draw their waveforms.
@@ -384,31 +380,23 @@ test("deck B reads bottom-up, and its waveforms are the mirror of deck A's", asy
   await expect(b.getByTestId("player-title")).not.toHaveText("");
   const box = async (region: typeof a, testid: string) =>
     (await region.getByTestId(testid).boundingBox()) ?? { y: 0, height: 0 };
-
-  // Deck A: title above its phrase bar. Deck B: title below its own.
   const titleA = await box(a, "player-title");
-  const phraseA = await box(a, "player-phrase");
   const titleB = await box(b, "player-title");
-  const phraseB = await box(b, "player-phrase");
-  expect(titleA.y).toBeLessThan(phraseA.y);
-  expect(titleB.y).toBeGreaterThan(phraseB.y);
+  expect(titleA.y).toBeLessThan((await box(a, "player-phrase")).y);
+  expect(titleB.y).toBeLessThan((await box(b, "player-phrase")).y);
+  expect(titleB.y).toBeCloseTo(titleA.y, 0);
 
-  // And the whole of deck B sits below the whole of deck A.
-  expect(titleB.y).toBeGreaterThan(titleA.y);
-
-  // Its detail waveform is drawn upside down, which is the only part of a
-  // deck that can be mirrored rather than reordered; its overview is not —
-  // the capture draws deck B's overview the same way up as deck A's.
   const transform = (region: typeof a, testid: string) =>
-    region
-      .getByTestId(testid)
-      .locator("canvas")
-      .first()
-      .evaluate((el) => getComputedStyle(el).transform);
+    region.getByTestId(testid).locator("canvas").first().evaluate((el) => getComputedStyle(el).transform);
   const isUpright = (value: string) => value === "none" || value === "matrix(1, 0, 0, 1, 0, 0)";
-  expect(await transform(b, "player-detail")).toBe("matrix(1, 0, 0, -1, 0, 0)");
-  expect(isUpright(await transform(b, "player-overview"))).toBe(true);
-  expect(isUpright(await transform(a, "player-detail"))).toBe(true);
+  for (const [region, testid] of [
+    [page.getByRole("region", { name: "Deck A waveform" }), "player-detail"],
+    [page.getByRole("region", { name: "Deck B waveform" }), "player-detail"],
+    [a, "player-overview"],
+    [b, "player-overview"],
+  ] as const) {
+    expect(isUpright(await transform(region, testid))).toBe(true);
+  }
 });
 
 test("hiding the full-waveform phrase bar keeps the detail waveform and its height", async ({ page }) => {
