@@ -8,7 +8,7 @@ import { dropFolders, importPlaylistFilesInto, type FolderClashAnswer } from "@/
 import { importCollection } from "@/lib/xmlImport";
 import { JobQueue, slices, type JobView } from "@/lib/jobQueue";
 import { importInSlices, removeInSlices } from "@/lib/bulkJobs";
-import { INITIAL_SYNC, deckStartedPlaying, isFollowing, masterOutputOnAir, pressMaster, selectSyncMaster, toggleBeatSync, type MasterPlayback, type SyncState } from "@/lib/syncMaster";
+import { INITIAL_SYNC, deckStartedPlaying, isFollowing, masterOutputOnAir, pressMaster, pressMasterButton, selectSyncMaster, toggleBeatSync, type MasterPlayback, type SyncState } from "@/lib/syncMaster";
 import { skippedTail } from "@/lib/importSkips";
 import { useBackupProgress } from "@/store/useBackupProgress";
 import { useExportProgress } from "@/store/useExportProgress";
@@ -3602,8 +3602,14 @@ function AppBody() {
   const ejectA = useCallback(() => { loadRequest.current.a++; setPlayerTrack(null); }, []);
   const ejectB = useCallback(() => { loadRequest.current.b++; setPlayerTrackB(null); }, []);
   const ejectDevice = useCallback((node: TreeNode) => { void ejectDeviceFromTree(node); }, [ejectDeviceFromTree]);
-  const masterA = useCallback(() => setSyncMaster("a"), [setSyncMaster]);
-  const masterB = useCallback(() => setSyncMaster("b"), [setSyncMaster]);
+  const masterA = useCallback(
+    () => setSync((s) => pressMasterButton(s, "a", { a: masterPlaybackA, b: masterPlaybackB })),
+    [masterPlaybackA, masterPlaybackB],
+  );
+  const masterB = useCallback(
+    () => setSync((s) => pressMasterButton(s, "b", { a: masterPlaybackA, b: masterPlaybackB })),
+    [masterPlaybackA, masterPlaybackB],
+  );
   const exportDeckTrack = useCallback((device: string, id: string) => exportTrackTo(device, [id]), [exportTrackTo]);
   const showInformation = useCallback((row: RowDto) => { loadRequest.current.a++; setPlayerTrack(row); setInfoOpen(true); setMyTagOpen(false); }, []);
   const toggleFilter = useCallback(() => setFilterOpen(was => !was), []);

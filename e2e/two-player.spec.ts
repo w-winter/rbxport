@@ -806,6 +806,33 @@ test("a new track on the master deck hands MASTER to the other deck", async ({ p
   expect(Number(await bpmB.innerText())).toBeCloseTo(master, 1);
 });
 
+test("MASTER pressed on the master hands it to the other playing deck, and back", async ({ page }) => {
+  const { a, b } = await twoPlayer(page);
+  const play = (deck: Locator) => deck.getByRole("button", { name: "Play", exact: true });
+  const masterA = a.getByRole("button", { name: "Sync master" });
+  const masterB = b.getByRole("button", { name: "Sync master" });
+  // A plays first, so A is the master. With B stopped, A's MASTER keeps it.
+  await play(a).click();
+  await expect(masterA).toHaveAttribute("aria-pressed", "true");
+  await masterA.click();
+  await expect(masterA).toHaveAttribute("aria-pressed", "true");
+  await expect(masterB).toHaveAttribute("aria-pressed", "false");
+
+  // Both playing: either deck's MASTER swaps the two. B counts as playing
+  // once the engine says so, a tick after the press.
+  await play(b).click();
+  await expect(b.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+  await page.waitForTimeout(500);
+  await masterA.click();
+  await expect(masterB).toHaveAttribute("aria-pressed", "true");
+  await expect(masterA).toHaveAttribute("aria-pressed", "false");
+  await masterB.click();
+  await expect(masterA).toHaveAttribute("aria-pressed", "true");
+  await expect(masterB).toHaveAttribute("aria-pressed", "false");
+  await masterB.click();
+  await expect(masterB).toHaveAttribute("aria-pressed", "true");
+});
+
 test("each deck's Master Tempo comes back after a restart, and a load keeps it", async ({ page }) => {
   const { a, b } = await twoPlayer(page);
   const mt = (deck: Locator) => deck.getByRole("button", { name: "Master tempo" });

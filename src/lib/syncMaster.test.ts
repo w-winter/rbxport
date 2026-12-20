@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import { INITIAL_SYNC, deckStartedPlaying, isFollowing, masterOutputOnAir, pressMaster, selectSyncMaster, toggleBeatSync } from "./syncMaster";
+import {
+  INITIAL_SYNC, deckStartedPlaying, isFollowing, masterOutputOnAir, pressMaster, pressMasterButton, selectSyncMaster, toggleBeatSync,
+} from "./syncMaster";
 import { KNOB_TOP, knobToGain } from "./volume";
 
 describe("two-deck sync master (#615)", () => {
@@ -47,6 +49,36 @@ describe("two-deck sync master (#615)", () => {
     expect(isFollowing(s, "b")).toBe(false);
     s = deckStartedPlaying(s, "a");
     expect(isFollowing(s, "b")).toBe(true);
+  });
+});
+
+describe("the MASTER button", () => {
+  const both = { a: { order: 1, gridReady: true }, b: { order: 2, gridReady: true } };
+
+  it("swaps MASTER between two playing decks from either deck's button", () => {
+    let s = deckStartedPlaying(INITIAL_SYNC, "a");
+    // Pressed on the master: the other deck takes it.
+    s = pressMasterButton(s, "a", both);
+    expect(s.master).toBe("b");
+    s = pressMasterButton(s, "b", both);
+    expect(s.master).toBe("a");
+    // Pressed on the other deck: that deck takes it.
+    s = pressMasterButton(s, "b", both);
+    expect(s.master).toBe("b");
+  });
+
+  it("leaves MASTER on the master when the other deck could not take it", () => {
+    const s = deckStartedPlaying(INITIAL_SYNC, "a");
+    expect(pressMasterButton(s, "a", { a: both.a, b: null }).master).toBe("a");
+    expect(pressMasterButton(s, "a", { a: both.a, b: { order: 2, gridReady: false } }).master).toBe("a");
+  });
+
+  it("keeps both decks' BEAT SYNC through a swap, so the old master now follows", () => {
+    let s = toggleBeatSync(toggleBeatSync(deckStartedPlaying(INITIAL_SYNC, "a"), "a"), "b");
+    s = pressMasterButton(s, "a", both);
+    expect(s.on).toEqual({ a: true, b: true });
+    expect(isFollowing(s, "a")).toBe(true);
+    expect(isFollowing(s, "b")).toBe(false);
   });
 });
 

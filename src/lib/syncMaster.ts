@@ -113,6 +113,23 @@ export function pressMaster(state: SyncState, deck: DeckId): SyncState {
   return state.master === deck ? state : { ...state, master: deck };
 }
 
+/**
+ * The MASTER button pressed. On the other deck it takes MASTER. On the master
+ * it hands MASTER to the other deck while that one is playing with a beat
+ * grid, so one press swaps the two, as rekordbox's MASTER and linked CDJs'
+ * do; with no such deck to take it, the master keeps it. Neither deck's BEAT
+ * SYNC changes.
+ */
+export function pressMasterButton(
+  state: SyncState,
+  deck: DeckId,
+  playing: Readonly<Record<DeckId, MasterPlayback | null>>,
+): SyncState {
+  if (state.master !== deck) return pressMaster(state, deck);
+  const other = deck === "a" ? "b" : "a";
+  return playing[other]?.gridReady ? pressMaster(state, other) : state;
+}
+
 /** BEAT SYNC pressed on a deck, the master included. */
 export function toggleBeatSync(state: SyncState, deck: DeckId): SyncState {
   return { ...state, on: { ...state.on, [deck]: !state.on[deck] } };
