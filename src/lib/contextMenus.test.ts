@@ -47,6 +47,8 @@ describe("TRACK_MENU", () => {
       "Add To Playlist",
       "Add To Tag List",
       "Reload Tag",
+      "Import Mixed In Key Cues",
+      "Import Mixed In Key Cues, Replacing Existing",
       "Get Info from iTunes",
       "Track Type",
       "Export Track",

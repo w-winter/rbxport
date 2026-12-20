@@ -35,6 +35,11 @@ pub(crate) struct Batch {
 }
 
 impl Batch {
+    /// Cue changes alone, one per track, for an edit that leaves comments as they are.
+    pub fn of_cues(cues: Vec<CueRevision>) -> Self {
+        Self { cues, comments: Vec::new() }
+    }
+
     pub fn is_empty(&self) -> bool {
         self.cues.is_empty() && self.comments.is_empty()
     }

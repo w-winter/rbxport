@@ -1490,6 +1490,26 @@ export interface Cue {
 
 export type CueTool = "copyHotToMemory" | "copyMemoryToHot" | "replaceCueComments";
 
+/** Track › Import Mixed In Key Cues, and its twin that replaces the cues already there. */
+export type MikCueAction = "importMikCues" | "replaceMikCues";
+
+/** Whether an import of Mixed In Key's cues passes over tracks with cues of their own, or replaces their hot and memory cues. */
+export type MikCueMode = "keepExisting" | "replaceExisting";
+
+/** What an import of Mixed In Key's cues did, for the status line. */
+export interface MikCueReport {
+  /** Tracks given cues. */
+  tracks: number;
+  /** Mixed In Key cues that became a hot cue, a memory cue or both. */
+  cues: number;
+  /** Skipped: cues of their own (keepExisting only). */
+  hadCues: number;
+  /** Skipped: Mixed In Key has no cues for the file. */
+  notAnalysed: number;
+  /** Skipped: no beat grid to line the cues up with. */
+  noGrid: number;
+}
+
 /**
  * What Sort Items compares a folder's children by (`rbl_db::write::SortBy`):
  * - `name`: their names, rekordbox's own Sort Items.
@@ -2375,6 +2395,12 @@ export interface Edits {
   deleteCue(cue: string): Promise<void>;
   /** Returns the number of cues copied or track comments changed in one undo step. */
   cueTools(tracks: readonly string[], tool: CueTool): Promise<number>;
+  /**
+   * Mixed In Key 12's cues for the tracks, read from its database, as hot
+   * cues A onward and a memory cue at each, lined up with each track's grid.
+   * One undo step.
+   */
+  importMikCues(tracks: readonly string[], mode: MikCueMode): Promise<MikCueReport>;
 
   /**
    * The beat grid. Like the cues, these change one track's analysis and say

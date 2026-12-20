@@ -616,7 +616,7 @@ fn waveform_file(file: &std::path::Path, tag: [u8; 4], stride: usize, from: Opti
 /// Where a track's analysis `.DAT` is, or `None` when it has none: on the
 /// stick for a stick's own track in the Devices tree (#319), otherwise the
 /// library's under its share root. Only the path; nothing is read here.
-fn analysis_dat(state: &AppState, track: &str) -> AppResult<Option<std::path::PathBuf>> {
+pub(crate) fn analysis_dat(state: &AppState, track: &str) -> AppResult<Option<std::path::PathBuf>> {
     if let Some(assets) = state.device_assets(track) {
         return Ok(assets.analysis_dat());
     }
@@ -3124,7 +3124,7 @@ pub async fn track_beats(
 /// A track's beat grid from its `.DAT`: milliseconds, the beat's number in
 /// the bar (1 is the downbeat) and the tempo there x100, at most `MAX_BEATS`
 /// of them. Empty for a track without one.
-fn read_beat_grid(path: &std::path::Path) -> Vec<(u32, u8, u16)> {
+pub(crate) fn read_beat_grid(path: &std::path::Path) -> Vec<(u32, u8, u16)> {
     let Ok(bytes) = std::fs::read(path) else { return Vec::new() };
     let Ok(file) = rbl_anlz::parse(&bytes) else { return Vec::new() };
     let offset = i64::from(file.grid_offset().unwrap_or(0));

@@ -6,6 +6,7 @@ import type { ColorOwner } from "@/store/useColorNames";
 import type { DuplicateAnswer } from "@/components/DuplicateTracksDialog";
 import { dropFolders, importPlaylistFilesInto, type FolderClashAnswer } from "@/lib/folderDrop";
 import { importCollection, importXmlPlaylists } from "@/lib/xmlImport";
+import { mikCueSummary } from "@/lib/mikCues";
 import { parseXmlNodeId, xmlImportId } from "@/lib/rekordboxXml";
 import { useRekordboxXml } from "@/store/useRekordboxXml";
 import { JobQueue, slices, type JobView } from "@/lib/jobQueue";
@@ -35,7 +36,7 @@ import type { TrackSearchField } from "@/lib/search";
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { droppedFilePaths, getBackend, rememberDroppedFileLocations, subscribeNativeFileDrops } from "@/ipc/client";
 import type {
-  Backend, CueTool, DeckId, DeckTick, Device, ImportReport, LibraryProblem, LibrarySummary, RowDto, SortColumn, TrackField, TreeNode, ViewSpec,
+  Backend, CueTool, DeckId, MikCueMode, DeckTick, Device, ImportReport, LibraryProblem, LibrarySummary, RowDto, SortColumn, TrackField, TreeNode, ViewSpec,
 } from "@/ipc/types";
 import { TREE_ROOT } from "@/ipc/types";
 import { TrackTable, type TrackDrag } from "@/views/browser/TrackTable";
@@ -2272,6 +2273,22 @@ function AppBody() {
     [advancedPrefs.protectLibrary, refuse, report, t],
   );
 
+  const importMikCues = useCallback(
+    async (ids: readonly string[], mode: MikCueMode) => {
+      if (advancedPrefs.protectLibrary) {
+        refuse(refusal(true));
+        return;
+      }
+      try {
+        const backend = await getBackend();
+        report(mikCueSummary(await backend.edits.importMikCues(ids, mode)));
+      } catch (e) {
+        refuse(e instanceof Error ? e.message : "The Mixed In Key cues could not be imported.");
+      }
+    },
+    [advancedPrefs.protectLibrary, refuse, report],
+  );
+
   // Asked first, as rekordbox asks: the tracks leave every playlist as well
   // as the collection, and there is no undo in the window.
   const removeFromCollection = useCallback(
@@ -3680,7 +3697,7 @@ function AppBody() {
   const subList = useMemo(() => ({
     loadedTracks, onDragTracks: receiveTrackDrag, onDragError: refuse, players: deckCount(deckView), onLoadTrack: loadTrack,
     onShowInformation: showInformation, onShowInFinder: revealTrack, onRate: rateTrack,
-    onComment: commentTrack, onEditColor: editTrackColor, onRenameColors: renameColors, onResetPlayCount: resetPlayCount, onCueTool: runCueTool,
+    onComment: commentTrack, onEditColor: editTrackColor, onRenameColors: renameColors, onResetPlayCount: resetPlayCount, onCueTool: runCueTool, onMikCues: importMikCues,
     onRemoveFromCollection: removeFromCollection, onImportToCollection: importToCollection,
     onAutoRelocate: autoRelocate, onRelocate: relocate,
     onAnalysisLock: analysisLock, onAddToPlaylist: addToPlaylist, onAddToTagList: addToTagList,
@@ -3694,7 +3711,7 @@ function AppBody() {
     onDropFilesIntoPlaylist: importDroppedFilesTo, onAnalyseTracks: analyseTracks,
   }), [
     loadedTracks, receiveTrackDrag, deckView, loadTrack, openInDeckA, showInformation, revealTrack, rateTrack, commentTrack, editTrackColor, renameColors, resetPlayCount,
-    runCueTool, removeFromCollection, importToCollection, autoRelocate, relocate, analysisLock, addToPlaylist,
+    runCueTool, importMikCues, removeFromCollection, importToCollection, autoRelocate, relocate, analysisLock, addToPlaylist,
     addToTagList, removeFromTagList, reloadTag, exportTrackTo, menuPlaylists, menuDevices,
     editTrackField, readOnly, explainEditLock, pendingEdits, draggedTracks, addDraggedTo,
     removeTracksFromPlaylist, removeTracksFromHistory, reorderPlaylist, importDroppedFilesTo,
@@ -3968,6 +3985,7 @@ function AppBody() {
           onRemoveFromHistory={removeFromHistory}
           onResetPlayCount={resetPlayCount}
           onCueTool={runCueTool}
+          onMikCues={importMikCues}
           onRemoveFromCollection={removeFromCollection}
           onAutoRelocate={autoRelocate}
           onRelocate={relocate}

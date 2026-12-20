@@ -513,6 +513,9 @@ const TRACK_MENU: &[Row] = &[
     Row::Dynamic("add-to-playlist", "Add To Playlist"),
     Row::Separator,
     Row::Item("reload-tag", "Reload Tag"),
+    // This fork's own, after Reload Tag as they are run after it.
+    Row::Item("import-mik-cues", "Import Mixed In Key Cues"),
+    Row::Item("replace-mik-cues", "Import Mixed In Key Cues, Replacing Existing"),
     Row::Separator,
     Row::Dynamic("export-track", "Export Track"),
     Row::Separator,
@@ -897,6 +900,8 @@ mod tests {
                 "add-to-playlist",
                 "-",
                 "reload-tag",
+                "import-mik-cues",
+                "replace-mik-cues",
                 "-",
                 "export-track",
                 "-",

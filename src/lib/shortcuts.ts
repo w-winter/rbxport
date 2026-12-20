@@ -1,4 +1,4 @@
-import type { CueTool } from "@/ipc/types";
+import type { CueTool, MikCueAction } from "@/ipc/types";
 import { NATIVE_COMMANDS } from "./nativeCommands";
 import type { SortItemsAction } from "./sortItems";
 
@@ -14,6 +14,7 @@ import type { SortItemsAction } from "./sortItems";
 /** What a key press asks for. */
 export type Action =
   | CueTool
+  | MikCueAction
   | "focusSearch"
   | "clearSearch"
   // The selected tracks go to the analyser.

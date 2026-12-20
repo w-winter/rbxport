@@ -17,7 +17,7 @@ import { rowMemoryCueColours } from "@/lib/memoryCueColours";
 import { shiftByGridBeats } from "@/lib/player";
 
 import type {
-  AppErrorDto, Backend, JogImageState, ScrubSound, Backup, BackupProgress, BackupSizes, Cue, CueTool, DeckEvent, Device, DeviceSettings, Edits, ExplorerRoot, ExportReport,
+  AppErrorDto, Backend, JogImageState, MikCueMode, ScrubSound, Backup, BackupProgress, BackupSizes, Cue, CueTool, DeckEvent, Device, DeviceSettings, Edits, ExplorerRoot, ExportReport,
   DatabaseDrive, EditHistoryState, FilterValues, GridState, LibraryProblem, LibrarySummary, Limiter, LinkPeerSeen, LinkStatus, RelatedCriterion, RowDto, SortKey,
   SelectionDetails, SmartRule, StickDefaults, SyncPlaylist, SyncProgress, Tick, TrackDetails, TrackField,
   PreferencesRequest, RelocateProgress, RelocateReport, RelocateSearch, UpdateCheck, UpdateProgress, UpdateReady, ExportProgress,
@@ -39,6 +39,8 @@ declare global {
     __xmlImported?: string[];
     /** Whether each drag the mock was asked for is heard, in order. */
     __scrubSounds?: ScrubSound[];
+    /** Each Mixed In Key cue import the mock was asked for, in order. */
+    __mikCueImports?: { tracks: string[]; mode: MikCueMode }[];
   }
 }
 
@@ -1810,6 +1812,12 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         return cuesChanged(trackId, undefined);
       }
       return refuse(`no cue ${cueId}`);
+    },
+    // Mixed In Key's database is not there to read: every track reads as
+    // given its eight cues, so a test sees what was asked for and the summary.
+    importMikCues: (tracks, mode) => {
+      (window.__mikCueImports ??= []).push({ tracks: [...tracks], mode });
+      return Promise.resolve({ tracks: tracks.length, cues: tracks.length * 8, hadCues: 0, notAnalysed: 0, noGrid: 0 });
     },
     cueTools: async (tracks, tool) => {
       const labels = {

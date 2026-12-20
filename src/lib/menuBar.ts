@@ -76,6 +76,8 @@ export const MENU_BAR_ITEMS: readonly MenuBarItem[] = [
   { id: "copy-hot-to-memory", action: "copyHotToMemory", owner: "list", writes: true },
   { id: "copy-memory-to-hot", action: "copyMemoryToHot", owner: "list", writes: true },
   { id: "replace-cue-comments", action: "replaceCueComments", owner: "list", writes: true },
+  { id: "import-mik-cues", action: "importMikCues", owner: "list", writes: true },
+  { id: "replace-mik-cues", action: "replaceMikCues", owner: "list", writes: true },
   { id: "add-to-playlist", action: "addToPlaylist", owner: "list", writes: true },
   { id: "export-track", action: "exportTrack", owner: "list", writes: false },
   { id: "export-playlist", action: "exportPlaylist", owner: "tree", writes: false },
@@ -196,6 +198,8 @@ export function menuBarEnabled({ focus, lists, trees, has }: MenuBarInput): Reco
   out["analysis-lock"] = out["analysis-lock-on"] === true || out["analysis-lock-off"] === true;
   // Reload Tag, 0x4003: a present file, not in a history or the Tag List.
   live("reload-tag", tracks && list !== undefined && RELOAD_LISTS.has(list.source) && anyPresent);
+  live("import-mik-cues", cueTools);
+  live("replace-mik-cues", cueTools);
   // Remove from Collection, 0x400b: any selection in a library list.
   live("remove-from-collection", tracks && library);
   // Show in Finder, 0x400d: exactly one row, whose file is there.

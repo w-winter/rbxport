@@ -17,7 +17,7 @@ import type {
   LinkStatus, MissingExportFile, MissingTrack, MissingTracks, PreviewState, UnanalysedTracks, ReferenceStickSettings, RelocateProgress, RelocateReport, RowDto, ScriptRequest, Tick,
   TreeNode, ViewHandle,
   MappedPathWritePlan, MappedPathWriteReport, PathMappingPreview, PathMappingsState, PathRoot, PathRule,
-  SelectionDetails, TrackDetails, TrackLookups, RelatedPlaylist,
+  SelectionDetails, TrackDetails, TrackLookups, RelatedPlaylist, MikCueReport,
 } from "./types";
 import { tauriInvoke } from "./invoke";
 import type { OpenDialogOptions } from "@tauri-apps/plugin-dialog";
@@ -862,6 +862,7 @@ async function realBackend(): Promise<Backend> {
       gridRedo: (track, deck, deviceSource) => invoke<GridState>("grid_redo", { track, deck: deck ?? null, deviceSource: deviceSource ?? null }),
       gridLock: (track, on) => invoke<GridState>("grid_lock", { track, on }),
       cueTools: (tracks, tool) => invoke<number>("cue_tools", { tracks, tool, syncComments: loadPreferences().cues.syncComments }),
+      importMikCues: (tracks, mode) => invoke<MikCueReport>("import_mik_cues", { tracks, mode }),
       setTrackField: (tracks, field, value, options) =>
         invoke<EditHistoryState>("set_track_field", {
           tracks, field, value,

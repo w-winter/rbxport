@@ -37,7 +37,7 @@ const ANALYSIS_LOCKED: &str = "This track's analysis is locked. Unlock it to ana
 /// one already there. Re-analysing with the same settings places the first
 /// beat on the same millisecond, so this only absorbs rounding; a beat that
 /// moved further is a new place and gets its own cue.
-const FIRST_BEAT_CUE_TOLERANCE_MS: u32 = 5;
+pub(crate) const FIRST_BEAT_CUE_TOLERANCE_MS: u32 = 5;
 
 /// How often a deck watching a track being analysed is shown the waveform
 /// so far. A five-minute file decodes in about a fifth of a second in a

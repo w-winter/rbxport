@@ -1,4 +1,4 @@
-import type { CueTool } from "@/ipc/types";
+import type { CueTool, MikCueAction } from "@/ipc/types";
 import { SORT_ITEMS_ORDERS, type SortItemsAction } from "./sortItems";
 
 /**
@@ -25,6 +25,7 @@ export type TrackAction =
   | `addToPlaylist:${string}`
   | "addToTagList"
   | "reloadTag"
+  | MikCueAction
   | `exportTrack:${string}`
   | "resetPlayCount"
   | CueTool
@@ -160,6 +161,9 @@ export const TRACK_MENU: readonly MenuRow<TrackAction>[] = [
   { label: "Add To Playlist", action: null, submenu: true },
   { label: "Add To Tag List", action: "addToTagList", needs: "track" },
   { label: "Reload Tag", action: "reloadTag", needs: "track" },
+  // This fork's own, after Reload Tag as they are run after it.
+  { label: "Import Mixed In Key Cues", action: "importMikCues", needs: "track" },
+  { label: "Import Mixed In Key Cues, Replacing Existing", action: "replaceMikCues", needs: "track" },
   { label: "Get Info from iTunes", action: null },
   { label: "Track Type", action: null, submenu: true },
   SEPARATOR,
@@ -608,6 +612,7 @@ const WRITES: ReadonlySet<string> = new Set([
   ...Object.keys(SORT_ITEMS_ORDERS),
   "resetPlayCount",
   "copyHotToMemory", "copyMemoryToHot", "replaceCueComments",
+  "importMikCues", "replaceMikCues",
   "removeFromPlaylist",
   "removeFromTagList",
   "addToTagList",
@@ -697,8 +702,10 @@ export function trackMenuFor(
     action: `exportTrack:${d.id}` as const,
     needs: "track" as const,
   }));
+  // The Mixed In Key rows go with Cue Tools: they need a library track's grid.
   const rows = options.explorer === true
-    ? TRACK_MENU.filter((row) => row === SEPARATOR || row.label !== "Cue Tools")
+    ? TRACK_MENU.filter((row) => row === SEPARATOR
+      || (row.label !== "Cue Tools" && row.action !== "importMikCues" && row.action !== "replaceMikCues"))
     : TRACK_MENU;
   return rows.map((row) => {
     if (row === SEPARATOR) return row;

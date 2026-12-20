@@ -802,6 +802,7 @@ pub fn run() {
             cues::clear_duplicate_hot_cue,
             cues::delete_cue,
             cues::cue_tools,
+            cues::mik::import_mik_cues,
             commands::filter_values,
             device_settings::device_settings,
             jog_image::jog_image,

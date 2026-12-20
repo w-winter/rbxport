@@ -2,6 +2,8 @@
 
 #[path = "cue_tools.rs"]
 pub mod tools;
+#[path = "mik_cues.rs"]
+pub mod mik;
 
 const MEMORY_LIMIT: usize = 10;
 const CUE_TOLERANCE_MS: u32 = 20;
