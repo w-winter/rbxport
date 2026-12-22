@@ -66,23 +66,14 @@ The step from the player component's `resized()` to the panel's is JUCE's
 layouts give the panel a different height from 2 PLAYER's, so this is
 `[ASSUME]` on JUCE semantics rather than a traced direct call.
 
-`[UNKNOWN]`: the same trace on 7.2.19, the build other parity notes cite.
-No 7.2.19 executable is on this machine, and the installed build is 7.2.11.
-The maintainer's 7.2.19 note on #548 traced the layout notification and the
-Export panel but not `PlayerPanelL::resized`, so it neither confirms nor
-contradicts this. No running-app observation was made: the reference check
-that would close both gaps is, in rekordbox EXPORT mode with two generated
-tracks, deck 2 playing, switch to each of the three layouts, switch back, and
-compare deck 2's playhead with the elapsed time.
+`[UNKNOWN]`: the same trace on 7.2.19, the build other parity notes cite. No 7.2.19 executable was available for the trace, which used 7.2.11. The maintainer's 7.2.19 note on #548 traced the layout notification and the Export panel. It stops before `PlayerPanelL::resized`, so it leaves this question open.
+
+`[OBS]` running app, rekordbox 7.3.0.0379: with deck 2 playing in 2 PLAYER, switching to FULL BROWSER leaves deck 2 playing. This contradicts the static trace's FULL BROWSER case, so RBXport follows the running app there. 1 PLAYER and SIMPLE PLAYER have not been checked in the running app: in EXPORT mode, with deck 2 playing in 2 PLAYER, switch to each, switch back, and compare deck 2's playhead with the elapsed time.
 
 ## RBXport behavior
 
-The layout menu and native layout commands use the same application handler.
-When a switch from 2 PLAYER hides deck B, the handler pauses it in the engine
-and leaves deck A playing. Deck B keeps its track and position. Returning to
-2 PLAYER reads the paused transport state from the engine.
+The layout menu and native layout commands use the same application handler. When a switch from 2 PLAYER to 1 PLAYER or SIMPLE PLAYER hides deck B, the handler pauses it in the engine and leaves deck A playing. Deck B keeps its track and position. Returning to 2 PLAYER reads the paused transport state from the engine.
 
-FULL BROWSER keeps the decks of the layout before it, hidden. The load keys put the selected track on them, and every deck key works there as it does with the decks on screen, except while a text field has the keyboard.
+FULL BROWSER keeps the decks of the layout before it, hidden and playing. The load keys put the selected track on them, and every deck key works there as it does with the decks on screen, except while a text field has the keyboard. Leaving FULL BROWSER for 1 PLAYER or SIMPLE PLAYER is a switch from those decks, so it pauses deck B when they are 2 PLAYER's.
 
-`e2e/hidden-deck-transport.spec.ts` covers each switch and then returns to
-2 PLAYER to verify both decks. It also covers selecting 2 PLAYER again.
+`e2e/hidden-deck-transport.spec.ts` covers each switch and then returns to 2 PLAYER to verify both decks: 1 PLAYER and SIMPLE PLAYER pause deck B, FULL BROWSER leaves both decks playing, and FULL BROWSER followed by 1 PLAYER pauses deck B. It also covers selecting 2 PLAYER again.

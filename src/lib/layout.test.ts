@@ -43,7 +43,10 @@ describe("hidesSecondDeck", () => {
   it("is true when leaving 2 PLAYER for a layout without deck B", () => {
     expect(hidesSecondDeck("two", "one")).toBe(true);
     expect(hidesSecondDeck("two", "simple")).toBe(true);
-    expect(hidesSecondDeck("two", "browser")).toBe(true);
+  });
+
+  it("is false for FULL BROWSER, which keeps 2 PLAYER's decks running", () => {
+    expect(hidesSecondDeck("two", "browser")).toBe(false);
   });
 
   it("is false when 2 PLAYER is selected again", () => {

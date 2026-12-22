@@ -1,11 +1,12 @@
 /**
  * What a layout switch does to the deck it hides (#548).
  *
- * rekordbox pauses every deck but the first on the way into 1 PLAYER, SIMPLE
- * PLAYER and FULL BROWSER, and leaves it paused where it was when 2 PLAYER
- * comes back; deck 1 plays on through all three [OBS rekordbox 7.2.11
- * static, `PlayerComponent::PlayerPanelL::resized` @0x101d9b6fc; see
- * `docs/reference/layout-hidden-decks.md`].
+ * rekordbox pauses every deck but the first on the way into 1 PLAYER and
+ * SIMPLE PLAYER, and leaves it paused where it was when 2 PLAYER comes back;
+ * deck 1 plays on through both [OBS rekordbox 7.2.11 static,
+ * `PlayerComponent::PlayerPanelL::resized` @0x101d9b6fc]. FULL BROWSER
+ * leaves deck 2 playing [OBS rekordbox 7.3.0 running app]. See
+ * `docs/reference/layout-hidden-decks.md`.
  */
 import { expect, test, type Locator, type Page } from "@playwright/test";
 
@@ -40,15 +41,17 @@ async function twoPlayer(page: Page) {
   return { a, b };
 }
 
-for (const name of ["1 PLAYER", "SIMPLE PLAYER", "FULL BROWSER"]) {
-  test(`${name} pauses deck B where it is and leaves deck A playing`, async ({ page }) => {
+// FULL BROWSER keeps deck B playing, so leaving it for a layout without deck
+// B is the switch that pauses it.
+for (const steps of [["1 PLAYER"], ["SIMPLE PLAYER"], ["FULL BROWSER", "1 PLAYER"]]) {
+  test(`${steps.join(" then ")} pauses deck B where it is and leaves deck A playing`, async ({ page }) => {
     const { a, b } = await twoPlayer(page);
     await transport(page).getByRole("button", { name: "Play", exact: true }).click();
     await transport(page, true).getByRole("button", { name: "Play", exact: true }).click();
     await expect.poll(() => elapsed(a)).toBeGreaterThan(0.5);
     await expect.poll(() => elapsed(b)).toBeGreaterThan(0.5);
 
-    await layout(page, name);
+    for (const name of steps) await layout(page, name);
     await page.waitForTimeout(1_000);
     await layout(page, "2 PLAYER");
 
@@ -66,6 +69,23 @@ for (const name of ["1 PLAYER", "SIMPLE PLAYER", "FULL BROWSER"]) {
     await expect.poll(() => elapsed(a)).toBeGreaterThan(seen);
   });
 }
+
+test("FULL BROWSER leaves both decks playing, and 2 PLAYER shows them still playing", async ({ page }) => {
+  const { a, b } = await twoPlayer(page);
+  await transport(page).getByRole("button", { name: "Play", exact: true }).click();
+  await transport(page, true).getByRole("button", { name: "Play", exact: true }).click();
+  await expect.poll(() => elapsed(b)).toBeGreaterThan(0.5);
+  const before = { a: await elapsed(a), b: await elapsed(b) };
+
+  await layout(page, "FULL BROWSER");
+  await page.waitForTimeout(1_000);
+  await layout(page, "2 PLAYER");
+
+  for (const isB of [false, true]) {
+    await expect(transport(page, isB).getByRole("button", { name: "Pause", exact: true })).toBeVisible();
+    expect(await elapsed(deck(page, isB))).toBeGreaterThan((isB ? before.b : before.a) + 0.8);
+  }
+});
 
 test("switching between layouts that both show deck B does not pause it", async ({ page }) => {
   const { b } = await twoPlayer(page);
