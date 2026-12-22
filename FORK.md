@@ -38,7 +38,7 @@ To update, pull `extended` and build again.
 - **Master Tempo** is remembered per deck across restarts.
 - **Beat jump** offers 1Beat and 2Beats.
 - **Overview scrubbing** is silent. Scrubbing the big waveform stays audible.
-- **Full Browser** keeps the decks loaded, and the load keys and deck keys keep working outside text fields. The Toggle the layout (decks and browse screen) shortcut switches between Full Browser and the last layout with decks. Give it a key in Preferences › Keyboard.
+- **Full Browser** keeps the decks loaded and playing, and the load keys and deck keys keep working outside text fields. The Toggle the layout (decks and browse screen) shortcut switches between Full Browser and the last layout with decks. Give it a key in Preferences › Keyboard.
 - **Deck tabs.** The cue list opens on HOT CUE. On INFO, click a star to rate the loaded track, or double-click the comment to edit it.
 
 ### Waveforms
