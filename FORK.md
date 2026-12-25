@@ -71,3 +71,5 @@ To update, pull `extended` and build again.
 - New playlists and folders go at the top of their folder.
 - The track list's scrollbar moves to the information panel's left edge when the panel opens. It used to cover the panel.
 - With tree track counts on (Preferences › View › Layout), All Tracks has a count too, counts have no brackets, and counts over 9,999 show as `9999+`.
+- After a track is dropped on a playlist or a deck, the next press on a track drags it. It used to take a second press.
+- Switching from 2 PLAYER to Full Browser leaves deck B playing, as in rekordbox. It used to pause.
