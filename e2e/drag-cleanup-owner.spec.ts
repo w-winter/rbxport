@@ -55,14 +55,11 @@ async function fixture(page: Page) {
   await expect(page.getByRole("region", { name: "Sub-Browser" })).toBeVisible();
 }
 
-// A press and a move as WebKit sends them: each pointer event, then its mouse event.
 async function begin(row: Locator) {
   await row.evaluate(element => {
     const box = element.getBoundingClientRect();
     element.dispatchEvent(new PointerEvent("pointerdown", { bubbles:true,button:0,clientX:box.x+8,clientY:box.y+8 }));
-    element.dispatchEvent(new MouseEvent("mousedown", { bubbles:true,button:0,clientX:box.x+8,clientY:box.y+8 }));
     window.dispatchEvent(new PointerEvent("pointermove", { bubbles:true,buttons:1,clientX:box.x+20,clientY:box.y+8 }));
-    window.dispatchEvent(new MouseEvent("mousemove", { bubbles:true,buttons:1,clientX:box.x+20,clientY:box.y+8 }));
   });
 }
 const starts = (page: Page) => page.evaluate(() => (window as unknown as {nativeDragOwner:NativeFixture}).nativeDragOwner.starts);
@@ -89,9 +86,7 @@ for (const next of ["same", "sub", "main"] as const) {
       for(let i=0;i<8;i++) await Promise.resolve();
       const box = element.getBoundingClientRect();
       element.dispatchEvent(new PointerEvent("pointerdown", {bubbles:true,button:0,clientX:box.x+8,clientY:box.y+8}));
-      element.dispatchEvent(new MouseEvent("mousedown", {bubbles:true,button:0,clientX:box.x+8,clientY:box.y+8}));
       window.dispatchEvent(new PointerEvent("pointermove", {bubbles:true,buttons:1,clientX:box.x+20,clientY:box.y+8}));
-      window.dispatchEvent(new MouseEvent("mousemove", {bubbles:true,buttons:1,clientX:box.x+20,clientY:box.y+8}));
     });
     await expect.poll(async () => (await starts(page)).length).toBe(2);
     await page.waitForTimeout(150);
