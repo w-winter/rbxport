@@ -3,12 +3,14 @@ import { createRoot } from "react-dom/client";
 import "./styles/base.css";
 import { Localization } from "./i18n";
 import { syncRekordboxBrowseAtStartup } from "./lib/rekordboxBrowse";
+import { restorePointerDownAfterDrag } from "./lib/pointerDownAfterDrag";
 import { initializeSentry } from "./lib/sentry";
 import * as Sentry from "@sentry/react";
 
 // Suppress the webview's Reload/Inspect menu in every app window. Leave
 // propagation intact so the app's context-menu handlers still receive it.
 window.addEventListener("contextmenu", (event) => event.preventDefault());
+restorePointerDownAfterDrag(window);
 
 const el = document.getElementById("root");
 if (!el) throw new Error("#root missing from index.html");
