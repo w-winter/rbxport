@@ -22,6 +22,13 @@ let root: Root;
 const noop = () => {};
 const columns = resolve(defaultLayout());
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 15)); });
+const mouse = (type: string, x: number, y: number) =>
+  new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
+/** A move as WebKit sends it: pointermove, then mousemove. */
+const moveTo = (x: number, y: number) => {
+  window.dispatchEvent(mouse("pointermove", x, y));
+  window.dispatchEvent(mouse("mousemove", x, y));
+};
 beforeEach(() => {
   native.calls.length = 0;
   globalThis.IS_REACT_ACT_ENVIRONMENT = true;
@@ -43,13 +50,42 @@ async function beginNativeDrag(): Promise<() => TrackDrag | null> {
   await settle(); await settle();
   const row = host.querySelector('[role="row"][aria-selected]');
   if (!row) throw new Error("fixture row missing");
-  const pointer = (type: string, x: number, y: number) =>
-    new MouseEvent(type, { bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y });
-  act(() => { row.dispatchEvent(pointer("pointerdown", 10, 10)); });
-  act(() => { window.dispatchEvent(pointer("pointermove", 40, 40)); });
+  // A press as WebKit sends it: pointerdown, then mousedown.
+  act(() => { row.dispatchEvent(mouse("pointerdown", 10, 10)); row.dispatchEvent(mouse("mousedown", 10, 10)); });
+  act(() => { moveTo(40, 40); });
   expect(payload).not.toBeNull();
   return () => payload;
 }
+
+/**
+ * The first press after a drag and drop, as WebKit sends it: still holding the
+ * pointer pressed from the drag, it reports a pointermove where pointerdown
+ * belongs, then the mousedown [WebKit bug 202287].
+ */
+const pressAfterDrop = (target: EventTarget, x: number, y: number) => {
+  target.dispatchEvent(mouse("pointermove", x, y));
+  target.dispatchEvent(mouse("mousedown", x, y));
+};
+
+it("drags a track again from the first press after its drop", async () => {
+  await beginNativeDrag();
+  act(() => { native.finish(); });
+  act(() => { window.dispatchEvent(new Event("drop", { bubbles: true })); });
+  await settle();
+  const row = host.querySelector('[role="row"][aria-selected]');
+  if (!row) throw new Error("fixture row missing");
+  act(() => { pressAfterDrop(row, 10, 10); });
+  act(() => { moveTo(40, 40); });
+  expect(native.calls).toHaveLength(2);
+});
+
+it("ends a native drag that never dropped at the first press after it", async () => {
+  const payload = await beginNativeDrag();
+  await act(async () => { native.finish(); });
+  expect(payload()).not.toBeNull();
+  act(() => { pressAfterDrop(document.body, 5, 5); });
+  expect(payload()).toBeNull();
+});
 
 it("keeps the track payload for a WKWebView drop that arrives well after AppKit finished", async () => {
   const payload = await beginNativeDrag();
@@ -101,7 +137,7 @@ it("hands the native drag exactly one id list, in the same task as the 5px thres
   expect(new Set(native.calls[0]).size).toBe(native.calls[0]?.length);
   const row = host.querySelector('[role="row"][aria-selected]');
   // More pointer travel in the same press must not start a second session.
-  act(() => { window.dispatchEvent(new MouseEvent("pointermove", { bubbles: true, clientX: 90, clientY: 90 })); });
+  act(() => { moveTo(90, 90); });
   expect(native.calls).toHaveLength(1);
   expect(row).not.toBeNull();
 });

@@ -559,33 +559,36 @@ const TrackRow = memo(function TrackRow({
       data-played={played || undefined}
       data-even={index % 2 === 1 || undefined}
       style={{ transform: `translate3d(0, ${top}px, 0)` }}
-      onMouseDown={(e) => {
-        if (pressSelects(e, selected, MAC)) onSelect(index, row.id, e);
-      }}
-      onPointerDown={(e) => {
+      // Mouse events rather than pointer events: WebKit sends the first press
+      // after a drag and drop as a pointermove, still holding the pointer
+      // pressed from the drag [WebKit bug 202287], so a pointerdown watch
+      // missed it. Captured, so a cell that stops its own mousedown still
+      // begins the drag.
+      onMouseDownCapture={(e) => {
         suppressClick.current = false;
         stopNativePress.current?.();
         if (nativeTrackDragging() && e.button === 0 && row &&
             !(e.target as HTMLElement).closest("input, button, [contenteditable=true]")) {
           const start = { x: e.clientX, y: e.clientY };
           const stop = () => {
-            window.removeEventListener("pointermove", move);
-            window.removeEventListener("pointerup", stop);
-            window.removeEventListener("pointercancel", stop);
+            window.removeEventListener("mousemove", move);
+            window.removeEventListener("mouseup", stop);
             stopNativePress.current = null;
           };
-          const move = (ev: PointerEvent) => {
+          const move = (ev: MouseEvent) => {
             if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 5) return;
             stop();
             suppressClick.current = true;
             ev.preventDefault();
             onDragStart(row, index);
           };
-          window.addEventListener("pointermove", move);
-          window.addEventListener("pointerup", stop);
-          window.addEventListener("pointercancel", stop);
+          window.addEventListener("mousemove", move);
+          window.addEventListener("mouseup", stop);
           stopNativePress.current = stop;
         }
+      }}
+      onMouseDown={(e) => {
+        if (pressSelects(e, selected, MAC)) onSelect(index, row.id, e);
       }}
       // The plain click a press on a selected row held back, now that the
       // release has shown it was not a drag.
@@ -1939,7 +1942,8 @@ export const TrackTable = memo(function TrackTable({
         // than any fixed delay when the page is busy. Keep the payload until
         // that drop is seen (the window listener above ends it), the next
         // press or key shows the gesture is over, or a drop that never comes
-        // (Finder, cancellation) has had its grace.
+        // (Finder, cancellation) has had its grace. The press is a mousedown:
+        // WebKit sends no pointerdown for the first one after a drag.
         .finally(() => {
           if (dragGeneration.current !== generation) return;
           nativeDrag.current = false;
@@ -1947,7 +1951,7 @@ export const TrackTable = memo(function TrackTable({
           graceGeneration.current = generation;
           const stop = () => {
             window.clearTimeout(timer);
-            window.removeEventListener("pointerdown", end, true);
+            window.removeEventListener("mousedown", end, true);
             window.removeEventListener("keydown", end, true);
           };
           const end = () => {
@@ -1957,7 +1961,7 @@ export const TrackTable = memo(function TrackTable({
           };
           dropGrace.current = stop;
           const timer = window.setTimeout(end, NATIVE_DROP_GRACE_MS);
-          window.addEventListener("pointerdown", end, true);
+          window.addEventListener("mousedown", end, true);
           window.addEventListener("keydown", end, true);
         });
       return true;
