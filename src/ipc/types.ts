@@ -570,9 +570,11 @@ export interface Backend {
    * When folders or playlists the file holds already stand in the library
    * under the same parent with the same name, `confirmReplace` is asked
    * first, as rekordbox asks: true replaces them with the file's, false
-   * imports nothing at all and resolves to null.
+   * imports nothing at all and resolves to null. When some of its tracks
+   * are already in the library, `confirmLoadTags` is asked whether to load
+   * the file's tags into them; either answer imports the rest.
    */
-  importXml(confirmReplace: ConfirmReplace): Promise<XmlImportReport | null>;
+  importXml(confirmReplace: ConfirmReplace, confirmLoadTags: ConfirmLoadTags): Promise<XmlImportReport | null>;
   /**
    * Asks for Music.app's Library.xml and imports its tracks and playlists,
    * asking `confirmReplace` as {@link importXml} does.
@@ -603,9 +605,17 @@ export interface Backend {
   /**
    * Imports the rekordbox XML folders and playlists picked in the tree —
    * `xml:<index>` ids — with the folders above them, asking `confirmReplace`
-   * as {@link importXml} does.
+   * and `confirmLoadTags` as {@link importXml} does.
    */
-  importXmlSelected(path: string, ids: readonly string[], confirmReplace: ConfirmReplace): Promise<XmlImportReport | null>;
+  importXmlSelected(
+    path: string, ids: readonly string[], confirmReplace: ConfirmReplace, confirmLoadTags: ConfirmLoadTags,
+  ): Promise<XmlImportReport | null>;
+  /**
+   * Import To Collection over tracks of the tree's rekordbox xml section:
+   * the tracks of the file at `path` whose files are at `paths`, with their
+   * tags and cues, asking `confirmLoadTags` as {@link importXml} does.
+   */
+  importXmlTracks(path: string, paths: readonly string[], confirmLoadTags: ConfirmLoadTags): Promise<XmlImportReport | null>;
   /**
    * Writes the collection as rekordbox's XML where the platform's save
    * dialog says; resolves to how many tracks, or null when cancelled.
@@ -2068,6 +2078,15 @@ export interface XmlImportReport {
    * was imported: the backend waits to be asked again with `replace`.
    */
   sameNamed?: string[];
+  /**
+   * How many of a rekordbox xml's tracks are already in the library, when
+   * the import stopped to ask whether to load the file's tags into them.
+   * When not zero nothing was imported: the backend waits to be asked again
+   * with `loadTags`.
+   */
+  askLoadTags: number;
+  /** Tracks already in the library whose tags the file changed. */
+  tagsLoaded: number;
 }
 
 /**
@@ -2075,6 +2094,12 @@ export interface XmlImportReport {
  * library (their names given); true to replace them.
  */
 export type ConfirmReplace = (names: readonly string[]) => Promise<boolean>;
+
+/**
+ * Asked before a rekordbox xml import loads its tags into tracks already in
+ * the library (how many given); true to load them, false to leave them.
+ */
+export type ConfirmLoadTags = (count: number) => Promise<boolean>;
 
 /**
  * The enabled Auto Relocate Search Folders in Preferences: the

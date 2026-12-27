@@ -5,7 +5,7 @@ import { ConfirmHost } from "@/components/ConfirmDialog";
 import type { ColorOwner } from "@/store/useColorNames";
 import type { DuplicateAnswer } from "@/components/DuplicateTracksDialog";
 import { dropFolders, importPlaylistFilesInto, type FolderClashAnswer } from "@/lib/folderDrop";
-import { importCollection, importXmlPlaylists } from "@/lib/xmlImport";
+import { importCollection, importXmlPlaylists, importXmlTracks } from "@/lib/xmlImport";
 import { mikCueSummary } from "@/lib/mikCues";
 import { parseXmlNodeId, xmlImportId } from "@/lib/rekordboxXml";
 import { useRekordboxXml } from "@/store/useRekordboxXml";
@@ -2397,12 +2397,20 @@ function AppBody() {
   const autoRelocate = useCallback((ids: readonly string[]) => browserRelocation(ids, true), [browserRelocation]);
   const relocate = useCallback((ids: readonly string[]) => browserRelocation(ids, false), [browserRelocation]);
 
-  // Import To Collection, over the Explorer's files: their ids are their
-  // paths behind `file:`.
+  // Import To Collection, over the Explorer's files or a rekordbox xml's:
+  // their ids are their paths behind `file:`.
   const importToCollection = useCallback(
-    (ids: readonly string[]) => {
+    (ids: readonly string[], source: ViewSpec["source"]) => {
       const paths = ids.filter(isLooseId).map((id) => id.slice("file:".length));
       if (paths.length === 0) return;
+      if (source.kind === "rekordboxXml") {
+        // Through the file, as rekordbox imports its xml's tracks: with the
+        // file's tags and cues, and its question about tracks already here.
+        void importXmlTracks(source.path, paths, t, setNote, async (_backend, imported) => {
+          if (analysisPrefs.auto && imported.tracks.length > 0) analysis.add(imported.tracks);
+        });
+        return;
+      }
       // [OBS rekordbox 7.2.19 static] rekordbox adds files to the
       // collection under a progress window titled "Adding track data to the
       // Collection" (english.lang). Here it is a status-bar job of that name,
@@ -2439,7 +2447,7 @@ function AppBody() {
         },
       });
     },
-    [afterWrite, analysisPrefs.auto, analysis, jobs, t, noteSkips],
+    [afterWrite, analysisPrefs.auto, analysis, jobs, t, noteSkips, setNote],
   );
 
   // Analysis Lock: the GRID panel's lock, set from the list on every

@@ -37,6 +37,13 @@ declare global {
   interface Window {
     /** The rekordbox xml ids the tree asked to import, in order. */
     __xmlImported?: string[];
+    /** How many of the rekordbox xml tracks a test says the library already holds. */
+    __xmlExisting?: number;
+    /** The files Import To Collection sent through the rekordbox xml, and the answer to its question. */
+    __xmlTracksImported?: string[];
+    __xmlLoadTags?: boolean;
+    /** Every message the mock's confirm was asked, in order. */
+    __confirmed?: string[];
     /** Whether each drag the mock was asked for is heard, in order. */
     __scrubSounds?: ScrubSound[];
     /** Each Mixed In Key cue import the mock was asked for, in order. */
@@ -3813,9 +3820,23 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     importXmlSelected: (_path, ids) => {
       // What the tree asked to import, for the tests to read.
       window.__xmlImported = [...(window.__xmlImported ?? []), ...ids];
-      return wait({ imported: 2, existing: 0, skipped: [], playlists: ids.length, cues: 0, tracks: [] });
+      return wait({ imported: 2, existing: 0, skipped: [], playlists: ids.length, cues: 0, tracks: [], askLoadTags: 0, tagsLoaded: 0 });
     },
-    importItunesSelected: (_path, ids) => wait({ imported: ids.length, existing: 0, skipped: [], playlists: ids.length, cues: 0, tracks: [] }),
+    // Asks about the tracks a test says are already in the library, as the
+    // real backend's caller does, and keeps what was sent and answered.
+    importXmlTracks: async (_path, paths, confirmLoadTags) => {
+      window.__xmlTracksImported = [...paths];
+      const existing = Math.min(window.__xmlExisting ?? 0, paths.length);
+      const load = existing > 0 && await confirmLoadTags(existing);
+      if (existing > 0) window.__xmlLoadTags = load;
+      return wait({
+        imported: paths.length - existing, existing, skipped: [], playlists: 0, cues: 0, tracks: [],
+        askLoadTags: 0, tagsLoaded: load ? existing : 0,
+      });
+    },
+    importItunesSelected: (_path, ids) => wait({
+      imported: ids.length, existing: 0, skipped: [], playlists: ids.length, cues: 0, tracks: [], askLoadTags: 0, tagsLoaded: 0,
+    }),
     // The mock's phrases are drawn from a table, not a file: nothing to cut.
     editPhrase: () => wait(false),
     exportPlaylistFile: () => wait(null),

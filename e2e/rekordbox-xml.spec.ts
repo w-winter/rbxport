@@ -33,3 +33,28 @@ test("rekordbox xml shows a chosen file's playlists, opens their tracks and impo
   await expect(page.getByRole("contentinfo")).toContainText("2 tracks imported");
   expect(await page.evaluate(() => window.__xmlImported)).toEqual(["xml:2"]);
 });
+
+test("Import To Collection over the file's tracks imports them through the file and asks about tracks already here", async ({ page }) => {
+  await page.goto("/?writable=1");
+  await expect(page.getByTestId("browser-title")).toContainText("Tracks)");
+  const tree = page.getByRole("navigation", { name: "Library" }).first();
+  const row = (text: string) => tree.getByRole("treeitem").getByText(text, { exact: true });
+  await tree.getByRole("tab", { name: "rekordbox xml" }).click();
+  await row("rekordbox xml").click({ button: "right" });
+  await page.getByRole("menu", { name: "rekordbox xml" }).getByRole("menuitem", { name: "Choose rekordbox xml…" }).click();
+  await row("Peak").click();
+  await page.evaluate(() => { window.__xmlExisting = 2; });
+
+  const titles = page.locator('[role="gridcell"][data-col="title"]');
+  await titles.first().click();
+  await titles.nth(1).click({ modifiers: ["Shift"] });
+  await titles.first().click({ button: "right" });
+  await page.getByRole("menu", { name: "Track" }).getByRole("menuitem", { name: "Import To Collection", exact: true }).click();
+
+  await expect(page.getByRole("contentinfo")).toContainText("tags loaded on 2");
+  expect(await page.evaluate(() => window.__xmlTracksImported?.length)).toBe(2);
+  expect(await page.evaluate(() => window.__xmlLoadTags)).toBe(true);
+  const asked = await page.evaluate(() => window.__confirmed ?? []);
+  expect(asked.at(-1)).toContain("2 tracks already exist in the current collection.");
+  expect(asked.at(-1)).toContain("Do you want to load information in the tag of the library being imported?");
+});

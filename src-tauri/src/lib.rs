@@ -770,6 +770,7 @@ pub fn run() {
             commands::import_itunes_selected,
             commands::rekordbox_xml_at,
             commands::import_xml_selected,
+            commands::import_xml_tracks,
             commands::export_xml,
             commands::list_backups,
             commands::backup_directory,

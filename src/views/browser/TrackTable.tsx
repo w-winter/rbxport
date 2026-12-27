@@ -1008,8 +1008,11 @@ export interface TrackTableProps {
    * order, as rekordbox's `popupEventRelocateTrack` takes them.
    */
   onRelocate?: (ids: readonly string[]) => void;
-  /** Import To Collection: the Explorer's files, by their `file:` ids. */
-  onImportToCollection?: (ids: readonly string[]) => void;
+  /**
+   * Import To Collection: the Explorer's or a rekordbox xml's files, by their
+   * `file:` ids, with the source of the list they were chosen in.
+   */
+  onImportToCollection?: (ids: readonly string[], source: ViewSpec["source"]) => void;
   /** Analysis Lock › Lock and Unlock. */
   onAnalysisLock?: (ids: readonly string[], on: boolean) => void;
   /** Add To Playlist › one of `playlists`. */
@@ -2174,7 +2177,7 @@ export const TrackTable = memo(function TrackTable({
       onExportTrack(target, [...selection.ids]);
       return true;
     },
-    importToCollection: onSelection(onImportToCollection),
+    importToCollection: onSelection(onImportToCollection && ((ids) => onImportToCollection(ids, spec.source))),
     // Greyed in rekordbox when every selected row is analysis-locked, so the
     // shortcut must not run there either [OBS static 0x1003dc540].
     analyseSelection: onSelection(onAnalyse && onUnlockedSelection(onAnalyse)),

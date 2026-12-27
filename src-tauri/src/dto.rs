@@ -644,6 +644,13 @@ pub struct XmlImportReportDto {
     /// nothing was imported: ask, as rekordbox does, then import again with
     /// `replace`.
     pub same_named: Vec<String>,
+    /// How many of a rekordbox xml's tracks are already in the library, when
+    /// the import stopped to ask whether to load the document's tags into
+    /// them. When not zero, nothing was imported: ask, then import again
+    /// with `load_tags`.
+    pub ask_load_tags: u32,
+    /// Tracks already in the library whose tags the document changed.
+    pub tags_loaded: u32,
 }
 
 /// An iTunes / Music library read for the Sync Manager's iTunes column: where

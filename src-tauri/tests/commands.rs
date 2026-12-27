@@ -1571,6 +1571,45 @@ fn xml_doc_501(files: &[PathBuf], names: &[&str], lists: &[(&str, &[usize])]) ->
     )
 }
 
+/// A rekordbox xml's tags go into tracks already in the library only once
+/// the DJ says so, as one Undo step; Import To Collection over the xml
+/// section's rows goes through the same question.
+#[test]
+fn an_xml_import_asks_before_loading_its_tags_into_tracks_already_here() {
+    let s = shell();
+    let audio = vec![write_wav(&s._dir.path().join("Tags 1.wav"), 1), write_wav(&s._dir.path().join("Tags 2.wav"), 1)];
+    let file = s._dir.path().join("tags.xml");
+    std::fs::write(&file, xml_doc_501(&audio, &["Old one", "Old two"], &[])).unwrap();
+    let path = file.display().to_string();
+    let first = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, None)).unwrap();
+    assert_eq!((first.imported, first.ask_load_tags), (2, 0), "nothing to ask on a first import");
+    let one = first.tracks[0].id.clone();
+    let title = |id: &str| run(details::track_details(s.state(), id.to_owned())).unwrap().title;
+    assert_eq!(title(&one), "Old one", "a new track takes the document's title");
+
+    std::fs::write(&file, xml_doc_501(&audio, &["New one", "New two"], &[])).unwrap();
+    let asked = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, None)).unwrap();
+    assert_eq!(asked.ask_load_tags, 2);
+    assert_eq!(title(&one), "Old one", "nothing written before the answer");
+    let kept = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(false))).unwrap();
+    assert_eq!((kept.existing, kept.tags_loaded), (2, 0));
+    assert_eq!(title(&one), "Old one");
+
+    let loaded = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(true))).unwrap();
+    assert_eq!(loaded.tags_loaded, 2);
+    assert_eq!(title(&one), "New one");
+    assert_eq!(commands::current_history(&s.state()).undo_label.as_deref(), Some("Load Tags from XML"));
+    run(commands::undo_edit(s.handle(), s.state())).unwrap();
+    assert_eq!(title(&one), "Old one", "one Undo puts every track's tags back");
+
+    let picked = vec![audio[0].display().to_string()];
+    let asked = run(commands::import_xml_tracks(s.handle(), s.state(), path.clone(), picked.clone(), None)).unwrap();
+    assert_eq!(asked.ask_load_tags, 1);
+    let loaded = run(commands::import_xml_tracks(s.handle(), s.state(), path, picked, Some(true))).unwrap();
+    assert_eq!((loaded.tags_loaded, loaded.playlists), (1, 0));
+    assert_eq!(title(&one), "New one");
+}
+
 /// A playlist's live membership row ids, in order, read from the database:
 /// Undo must bring back these rows themselves, not lookalikes.
 fn membership_rows(s: &Shell, playlist: &str) -> Vec<String> {
@@ -1603,7 +1642,7 @@ fn an_xml_import_that_replaces_lists_is_one_undo_and_one_redo() {
         ("Same 501", &[2]),
     ])).unwrap();
     let path = file.display().to_string();
-    let first = run(commands::import_xml(s.handle(), s.state(), path.clone(), None)).unwrap();
+    let first = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(false))).unwrap();
     assert_eq!((first.imported, first.playlists), (3, 3));
     let id_of = |title: &str| first.tracks.iter().find(|t| t.title == title).unwrap().id.clone();
     let (one, two, three) = (id_of("One"), id_of("Two"), id_of("Three"));
@@ -1622,9 +1661,9 @@ fn an_xml_import_that_replaces_lists_is_one_undo_and_one_redo() {
         ("Same 501", &[2]),
         ("New 501", &[4]),
     ])).unwrap();
-    let asked = run(commands::import_xml(s.handle(), s.state(), path.clone(), None)).unwrap();
+    let asked = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(false))).unwrap();
     assert_eq!(asked.same_named, vec!["A 501", "B 501", "Same 501"]);
-    let replaced = run(commands::import_xml(s.handle(), s.state(), path, Some(true))).unwrap();
+    let replaced = run(commands::import_xml(s.handle(), s.state(), path, Some(true), Some(false))).unwrap();
     assert_eq!((replaced.imported, replaced.playlists), (1, 1));
     let four = replaced.tracks[0].id.clone();
     let new = s.node("New 501").id;
@@ -1722,12 +1761,12 @@ fn undo_of_an_xml_replacement_changed_since_is_refused_and_keeps_the_newer_chang
     let file = s._dir.path().join("collection-501c.xml");
     std::fs::write(&file, xml_doc_501(&audio, &names, &[("C 501", &[1, 2])])).unwrap();
     let path = file.display().to_string();
-    run(commands::import_xml(s.handle(), s.state(), path.clone(), None)).unwrap();
+    run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(false))).unwrap();
     let list = s.node("C 501").id;
     run(commands::rename_playlist(s.handle(), s.state(), playlist_id(0), "Renamed 501".into())).unwrap();
 
     std::fs::write(&file, xml_doc_501(&audio, &names, &[("C 501", &[2])])).unwrap();
-    run(commands::import_xml(s.handle(), s.state(), path, Some(true))).unwrap();
+    run(commands::import_xml(s.handle(), s.state(), path, Some(true), Some(false))).unwrap();
     assert_eq!(membership_rows(&s, &list).len(), 1);
 
     let mut other = rbl_db::write::Writer::open(s.location.clone(), s._dir.path().join("other-backups")).unwrap();
@@ -1912,7 +1951,7 @@ fn an_xml_import_that_would_replace_lists_writes_nothing_until_told_to() {
     std::fs::write(&file, doc(&[1, 2])).unwrap();
     let path = file.display().to_string();
 
-    let first = run(commands::import_xml(s.handle(), s.state(), path.clone(), None)).unwrap();
+    let first = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(false))).unwrap();
     assert!(first.same_named.is_empty());
     assert_eq!((first.imported, first.playlists), (2, 1));
     let list = s.node("Issue 152").id;
@@ -1925,7 +1964,7 @@ fn an_xml_import_that_would_replace_lists_writes_nothing_until_told_to() {
     let generation = s.state().summary().3;
     let changes = s.changes.lock().unwrap().len();
 
-    let asked = run(commands::import_xml(s.handle(), s.state(), path.clone(), None)).unwrap();
+    let asked = run(commands::import_xml(s.handle(), s.state(), path.clone(), None, Some(false))).unwrap();
     assert_eq!(asked.same_named, vec!["Issue 152"]);
     assert_eq!((asked.imported, asked.playlists), (0, 0));
     assert_eq!(playlist_snapshot(&s), before, "no row and no USN changed");
@@ -1933,7 +1972,7 @@ fn an_xml_import_that_would_replace_lists_writes_nothing_until_told_to() {
     assert_eq!(s.changes.lock().unwrap().len(), changes, "nothing was announced");
     assert_eq!(titles(&s), vec!["One", "Two"]);
 
-    let replaced = run(commands::import_xml(s.handle(), s.state(), path, Some(true))).unwrap();
+    let replaced = run(commands::import_xml(s.handle(), s.state(), path, Some(true), Some(false))).unwrap();
     assert!(replaced.same_named.is_empty());
     assert!(s.state().summary().3 > generation, "the replacement reloads the library");
     assert_eq!(s.node("Issue 152").id, list, "replaced where it stands, not doubled");

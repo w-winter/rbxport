@@ -12,6 +12,6 @@ it("asks rekordbox's OK/Cancel question under the title Import", async () => {
 });
 
 it("sums up an import on one status line", () => {
-  expect(importSummary({ imported: 1, existing: 2, skipped: ["x"], playlists: 3, cues: 0, tracks: [] }))
+  expect(importSummary({ imported: 1, existing: 2, skipped: ["x"], playlists: 3, cues: 0, tracks: [], askLoadTags: 0, tagsLoaded: 0 }))
     .toBe("1 track imported, 2 already here, 1 skipped, 3 playlists.");
 });

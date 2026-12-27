@@ -2642,7 +2642,7 @@ fn a_rekordbox_xml_document_is_imported_with_its_playlists_and_cues() {
 
     let mut f = fixture();
     let mut seen = Vec::new();
-    let report = xml::import(&mut f.writer, &parsed, &mut |done, total| seen.push((done, total))).unwrap();
+    let report = xml::import(&mut f.writer, &parsed, xml::ImportTags::Files, &mut |done, total| seen.push((done, total))).unwrap();
     assert_eq!((report.imported, report.existing, report.skipped.len(), report.playlists, report.cues), (2, 0, 1, 2, 3));
     assert_eq!(seen, vec![(1, 3), (2, 3), (3, 3)]);
     assert!(report.skipped[0].contains("gone.wav"));
@@ -2669,7 +2669,7 @@ fn a_rekordbox_xml_document_is_imported_with_its_playlists_and_cues() {
     assert_eq!(f.count("SELECT COUNT(*) FROM djmdSongPlaylist WHERE rb_local_deleted = 0 AND PlaylistID = (SELECT ID FROM djmdPlaylist WHERE Name = 'Warm up')"), 2);
 
     // Importing again reuses the tracks and doubles no cues.
-    let again = xml::import(&mut f.writer, &parsed, &mut |_, _| {}).unwrap();
+    let again = xml::import(&mut f.writer, &parsed, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((again.imported, again.existing, again.cues), (0, 2, 0));
     assert_eq!(f.count("SELECT COUNT(*) FROM djmdContent WHERE rb_local_deleted = 0 AND FolderPath LIKE '%One.wav'"), 1);
 }
@@ -2716,7 +2716,7 @@ fn importing_the_same_rekordbox_xml_twice_doubles_nothing() {
     let before_nodes = f.count("SELECT COUNT(*) FROM djmdPlaylist WHERE rb_local_deleted = 0");
     let before_members = f.count("SELECT COUNT(*) FROM djmdSongPlaylist WHERE rb_local_deleted = 0");
 
-    let first = xml::import(&mut f.writer, &parsed, &mut |_, _| {}).unwrap();
+    let first = xml::import(&mut f.writer, &parsed, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((first.imported, first.existing, first.playlists, first.cues), (3, 0, 6, 1));
     let snapshot = |f: &Fixture| {
         (
@@ -2734,7 +2734,7 @@ fn importing_the_same_rekordbox_xml_twice_doubles_nothing() {
 
     let names = xml::same_named_lists(f.writer.library(), &parsed).unwrap();
     assert_eq!(names, vec!["Sets", "Warm up", "Inner", "Deep", "Same", "Same"]);
-    let second = xml::import(&mut f.writer, &parsed, &mut |_, _| {}).unwrap();
+    let second = xml::import(&mut f.writer, &parsed, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((second.imported, second.existing, second.playlists, second.cues), (0, 3, 0, 0));
     assert_eq!(second.playlists_replaced, 6);
     assert_eq!(second.playlist_tracks, 0);
@@ -2766,7 +2766,7 @@ fn importing_the_same_rekordbox_xml_twice_doubles_nothing() {
     // replaces that playlist with the document's three tracks, and nothing
     // else.
     let grown = XmlLibrary::parse(&doc(r#"<TRACK Key="3"/>"#));
-    let third = xml::import(&mut f.writer, &grown, &mut |_, _| {}).unwrap();
+    let third = xml::import(&mut f.writer, &grown, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((third.imported, third.playlists, third.playlists_replaced, third.playlist_tracks), (0, 0, 6, 3));
     let warm_up: String = f.one("SELECT ID FROM djmdPlaylist WHERE rb_local_deleted = 0 AND Name = 'Warm up'", &[]);
     assert_eq!(
@@ -2819,7 +2819,7 @@ fn reimporting_an_xml_replaces_the_same_named_playlist_with_the_documents() {
     // An intelligent playlist named like a document playlist is never taken
     // for it.
     let smart = f.writer.create_smart_playlist("Smart", ROOT, |_| "<NODE/>".to_owned()).unwrap();
-    let first = xml::import(&mut f.writer, &XmlLibrary::parse(&doc(&[1, 2, 3])), &mut |_, _| {}).unwrap();
+    let first = xml::import(&mut f.writer, &XmlLibrary::parse(&doc(&[1, 2, 3])), xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((first.playlists, first.playlists_replaced), (3, 0));
     let sets: String = f.one("SELECT ID FROM djmdPlaylist WHERE rb_local_deleted = 0 AND Name = 'Sets'", &[]);
     let warm_up: String = f.one("SELECT ID FROM djmdPlaylist WHERE rb_local_deleted = 0 AND Name = 'Warm up'", &[]);
@@ -2831,7 +2831,7 @@ fn reimporting_an_xml_replaces_the_same_named_playlist_with_the_documents() {
     let newer = XmlLibrary::parse(&doc(&[3, 1]));
     assert_eq!(xml::same_named_lists(f.writer.library(), &newer).unwrap(), vec!["Sets", "Warm up", "Smart"]);
     let nodes = f.count("SELECT COUNT(*) FROM djmdPlaylist WHERE rb_local_deleted = 0");
-    let second = xml::import(&mut f.writer, &newer, &mut |_, _| {}).unwrap();
+    let second = xml::import(&mut f.writer, &newer, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     // "Smart" is the plain playlist the first import made beside the
     // intelligent one, replaced now; the intelligent one is never matched.
     assert_eq!((second.imported, second.existing, second.playlists, second.playlists_replaced), (0, 3, 0, 3));
@@ -2859,7 +2859,7 @@ fn reimporting_an_xml_replaces_the_same_named_playlist_with_the_documents() {
 
     // The same document once more writes nothing.
     let usn: i64 = f.one("SELECT MAX(rb_local_usn) FROM djmdSongPlaylist", &[]);
-    let third = xml::import(&mut f.writer, &newer, &mut |_, _| {}).unwrap();
+    let third = xml::import(&mut f.writer, &newer, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((third.playlists, third.playlist_tracks), (0, 0));
     assert_eq!(f.one::<i64>("SELECT MAX(rb_local_usn) FROM djmdSongPlaylist", &[]), usn);
 }
@@ -2886,7 +2886,7 @@ fn an_xml_track_at_an_unclean_path_is_reused_for_its_playlist() {
 
     let mut f = fixture();
     let id = f.writer.import_file(&one).unwrap();
-    let report = xml::import(&mut f.writer, &parsed, &mut |_, _| {}).unwrap();
+    let report = xml::import(&mut f.writer, &parsed, xml::ImportTags::Files, &mut |_, _| {}).unwrap();
     assert_eq!((report.imported, report.existing, report.skipped.len()), (0, 1, 0), "{:?}", report.skipped);
     let list: String = f.one("SELECT ID FROM djmdPlaylist WHERE rb_local_deleted = 0 AND Name = 'List'", &[]);
     let member: String = f.one("SELECT ContentID FROM djmdSongPlaylist WHERE PlaylistID = ?1 AND rb_local_deleted = 0", &[&list]);

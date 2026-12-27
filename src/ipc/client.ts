@@ -8,7 +8,7 @@ import { loadPreferences } from "@/lib/preferences";
 import { detectPlatform } from "@/lib/shortcuts";
 import { confirmHandler } from "./confirmHost";
 import type {
-  CreatedPlaylist, AnalysisStageDescriptor, AnalysisResult, AudioDevices, Backend, Backup, BackupProgress, BackupSizes, ConfirmReplace, Cue, SyncEstimate, DeckEvent, Device, DeviceLibrary,
+  CreatedPlaylist, AnalysisStageDescriptor, AnalysisResult, AudioDevices, Backend, Backup, BackupProgress, BackupSizes, ConfirmLoadTags, ConfirmReplace, Cue, SyncEstimate, DeckEvent, Device, DeviceLibrary,
   JogImageState, DevicePlaylistEditResult, DevicePlaylistImportPlan, DevicePlaylistImportResult, DeviceSettings, DeviceSyncState,
   Diagnostics, Duplicates, LogPage, GridState, Limiter, PreferencesRequest, SmartRule, SyncDeviceReport, SyncProgress, UpdateCheck,
   UpdateProgress, UpdateReady, XmlImportReport,
@@ -240,12 +240,23 @@ export function subscribeNativeFileDrops(listener: (drop: NativeFileDrop) => voi
 export async function importReplacing(
   command: string,
   args: Record<string, unknown>,
-  confirmReplace: ConfirmReplace,
+  confirmReplace: ConfirmReplace | null,
+  confirmLoadTags: ConfirmLoadTags | null,
 ): Promise<XmlImportReport | null> {
   const invoke = await tauriInvoke();
-  const first = await invoke<XmlImportReport>(command, args);
-  return !first.sameNamed?.length ? first
-    : await confirmReplace(first.sameNamed) ? invoke<XmlImportReport>(command, { ...args, replace: true }) : null;
+  // Each answer goes back with the next try, so the backend asks each question once.
+  let answered = args;
+  for (;;) {
+    const report = await invoke<XmlImportReport>(command, answered);
+    if (report.sameNamed?.length) {
+      if (!confirmReplace || !(await confirmReplace(report.sameNamed))) return null;
+      answered = { ...answered, replace: true };
+    } else if (report.askLoadTags > 0 && confirmLoadTags) {
+      answered = { ...answered, loadTags: await confirmLoadTags(report.askLoadTags) };
+    } else {
+      return report;
+    }
+  }
 }
 
 /** Keep the native Edit menu in sync with the focused editor's history. */
@@ -421,7 +432,7 @@ async function realBackend(): Promise<Backend> {
       if (typeof picked !== "string") return null;
       return invoke<number>("export_playlist_file", { playlist: playlistId, path: picked, format, kind: kind ?? null });
     },
-    importXml: async (confirmReplace) => {
+    importXml: async (confirmReplace, confirmLoadTags) => {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const picked = await open({
         multiple: false,
@@ -430,7 +441,7 @@ async function realBackend(): Promise<Backend> {
         filters: [{ name: "rekordbox XML", extensions: ["xml"] }],
       });
       if (typeof picked !== "string") return null;
-      return importReplacing("import_xml", { path: picked }, confirmReplace);
+      return importReplacing("import_xml", { path: picked }, confirmReplace, confirmLoadTags);
     },
     importItunes: async (confirmReplace) => {
       const { open } = await import("@tauri-apps/plugin-dialog");
@@ -441,7 +452,7 @@ async function realBackend(): Promise<Backend> {
         filters: [{ name: "iTunes Library XML", extensions: ["xml"] }],
       });
       if (typeof picked !== "string") return null;
-      return importReplacing("import_itunes", { path: picked }, confirmReplace);
+      return importReplacing("import_itunes", { path: picked }, confirmReplace, null);
     },
     itunesDefaultLibrary: () => invoke<ItunesLibrary | null>("itunes_default_library"),
     chooseItunesLibrary: async () => {
@@ -456,7 +467,7 @@ async function realBackend(): Promise<Backend> {
       return invoke<ItunesLibrary>("itunes_library_at", { path: picked });
     },
     importItunesSelected: (path, ids, confirmReplace) =>
-      importReplacing("import_itunes_selected", { path, ids: [...ids] }, confirmReplace),
+      importReplacing("import_itunes_selected", { path, ids: [...ids] }, confirmReplace, null),
     chooseRekordboxXml: async () => {
       const { open } = await import("@tauri-apps/plugin-dialog");
       const picked = await open({
@@ -469,8 +480,10 @@ async function realBackend(): Promise<Backend> {
       if (picked === null || Array.isArray(picked)) return null;
       return invoke<RekordboxXmlFile>("rekordbox_xml_at", { path: picked });
     },
-    importXmlSelected: (path, ids, confirmReplace) =>
-      importReplacing("import_xml_selected", { path, ids: [...ids] }, confirmReplace),
+    importXmlSelected: (path, ids, confirmReplace, confirmLoadTags) =>
+      importReplacing("import_xml_selected", { path, ids: [...ids] }, confirmReplace, confirmLoadTags),
+    importXmlTracks: (path, paths, confirmLoadTags) =>
+      importReplacing("import_xml_tracks", { path, paths: [...paths] }, null, confirmLoadTags),
     exportXml: async () => {
       const { save } = await import("@tauri-apps/plugin-dialog");
       const picked = await save({

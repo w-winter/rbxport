@@ -12,7 +12,9 @@
 //! [`Writer::add_tracks`] for the tree, [`Writer::add_cue`] and
 //! [`Writer::add_loop`] for the marks — so every row lands in the shape the
 //! writer already makes. A track whose file is already in the library is
-//! reused rather than doubled, and keeps its own cues.
+//! reused rather than doubled, and keeps its own cues. Whose tags a track
+//! takes, the document's or its file's, is the caller's choice: see
+//! [`ImportTags`].
 //!
 //! Importing a document whose folders or playlists already stand in the
 //! library (issue #152) replaces them, as rekordbox does, rather than making
@@ -37,7 +39,7 @@ use std::path::PathBuf;
 use rbl_core::xml::{attribute, tags, Tag};
 use rusqlite::params;
 
-use crate::write::{MembershipReplacement, Writer, ATTRIBUTE_FOLDER, ATTRIBUTE_PLAYLIST, ROOT};
+use crate::write::{MembershipReplacement, TrackEdit, TrackField, Writer, ATTRIBUTE_FOLDER, ATTRIBUTE_PLAYLIST, ROOT};
 use crate::{Library, Result};
 
 /// One `POSITION_MARK`.
@@ -66,8 +68,8 @@ pub struct XmlTrack {
     pub rating: u8,
     pub comment: String,
     pub cues: Vec<XmlCue>,
-    /// What the tree's view of the file shows beside the title and artist;
-    /// the import reads the file's own tags instead.
+    /// With the title and artist, the tags a rekordbox xml import takes from
+    /// the document (see [`ImportTags`]).
     pub album: String,
     pub genre: String,
     pub label: String,
@@ -252,7 +254,7 @@ pub(crate) fn stars_of_hundred(rating: u32) -> u8 {
 }
 
 /// What importing a document did.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct XmlImportReport {
     /// Tracks added to the library.
     pub imported: usize,
@@ -276,6 +278,100 @@ pub struct XmlImportReport {
     /// The exact membership rows of every replaced playlist whose contents
     /// or order changed, in document order: what Undo puts back (#501).
     pub replacements: Vec<MembershipReplacement>,
+    /// Tracks already in the library whose tags the document changed.
+    pub tags_loaded: usize,
+    /// Every one of those changes, in the order written: what Undo puts back.
+    pub tag_edits: Vec<TrackEdit>,
+}
+
+/// Where an import's tracks get their tags.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ImportTags {
+    /// The files' own, as an iTunes library is imported: a new track takes
+    /// only its rating, comment and cues from the document, and a track
+    /// already in the library is left as it is.
+    Files,
+    /// The document's, as rekordbox imports its xml: a new track takes its
+    /// title, artist, album, genre and label from the document as well. With
+    /// `existing`, so does a track already in the library, with its comment,
+    /// rating and key, as rekordbox does when told to load the tags of the
+    /// library being imported.
+    ///
+    /// A value the document leaves empty (or a rating of 0) changes nothing:
+    /// a document that leaves a tag out cannot be told from one that empties
+    /// it. A key is loaded only when the library already knows its name, and
+    /// not into a track locked against analysis [OBS static, rekordbox 7.3.0
+    /// arm64: `rekordbox::ImportXmlTrackAlert`, "Beat Grid and Key information
+    /// will not be loaded if the track is set locked out against analyzing."].
+    Document { existing: bool },
+}
+
+/// How many of the document's tracks are files already in the library: the
+/// tracks [`ImportTags::Document`] would ask about. Read-only.
+pub fn existing_tracks(writer: &Writer, library: &XmlLibrary) -> Result<usize> {
+    let mut found = 0;
+    for track in &library.tracks {
+        let Some(path) = track.path.as_deref() else { continue };
+        if path.is_file() && writer.track_id_at(path)?.is_some() {
+            found += 1;
+        }
+    }
+    Ok(found)
+}
+
+/// The text tags a rekordbox xml import takes from the document, where it has them.
+fn text_tags(track: &XmlTrack) -> impl Iterator<Item = (TrackField, &str)> {
+    [
+        (TrackField::Title, track.title.as_str()),
+        (TrackField::Artist, track.artist.as_str()),
+        (TrackField::Album, track.album.as_str()),
+        (TrackField::Genre, track.genre.as_str()),
+        (TrackField::Label, track.label.as_str()),
+    ]
+    .into_iter()
+    .map(|(field, value)| (field, value.trim()))
+    .filter(|(_, value)| !value.is_empty())
+}
+
+/// Writes the document's tags over a track already in the library, as
+/// [`ImportTags::Document`] describes, returning the changes it made.
+fn load_tags(writer: &mut Writer, id: &str, track: &XmlTrack) -> Result<Vec<TrackEdit>> {
+    let mut edits = Vec::new();
+    for (field, value) in text_tags(track) {
+        edits.push(writer.set_field_with_undo(id, field, value)?.1);
+    }
+    let comment = track.comment.trim();
+    if !comment.is_empty() {
+        edits.push(writer.set_comment_with_undo(id, comment)?.1);
+    }
+    if track.rating > 0 {
+        edits.push(writer.set_rating_with_undo(id, track.rating)?.1);
+    }
+    let key = track.key.trim();
+    if !key.is_empty() && known_key(writer.library(), key)? && !analysis_locked(writer.library(), id)? {
+        edits.push(writer.set_field_with_undo(id, TrackField::Key, key)?.1);
+    }
+    edits.retain(|edit| !edit.is_empty());
+    Ok(edits)
+}
+
+fn known_key(library: &Library, name: &str) -> Result<bool> {
+    let found: i64 = library.connection().query_row(
+        "SELECT COUNT(*) FROM djmdKey WHERE ScaleName = ?1 AND rb_local_deleted = 0",
+        params![name],
+        |r| r.get(0),
+    )?;
+    Ok(found > 0)
+}
+
+/// Bit 7 of `Analysed`, as [`Writer::set_analysis_lock`] writes it.
+fn analysis_locked(library: &Library, id: &str) -> Result<bool> {
+    let analysed: i64 = library.connection().query_row(
+        "SELECT COALESCE(Analysed, 0) FROM djmdContent WHERE ID = ?1",
+        params![id],
+        |r| r.get(0),
+    )?;
+    Ok(analysed & 128 != 0)
 }
 
 /// A cut-down copy holding only the playlists at `keep` — indices into
@@ -325,55 +421,89 @@ pub fn subset(library: &XmlLibrary, keep: &std::collections::BTreeSet<usize>) ->
     XmlLibrary { tracks, nodes }
 }
 
-/// Imports a parsed document through the writer.
+/// Imports a parsed document through the writer, the tracks' tags taken as
+/// `tags` says.
 ///
 /// `progress` is told how many tracks are done of how many, after each.
-pub fn import(writer: &mut Writer, library: &XmlLibrary, progress: &mut dyn FnMut(usize, usize)) -> Result<XmlImportReport> {
+pub fn import(
+    writer: &mut Writer,
+    library: &XmlLibrary,
+    tags: ImportTags,
+    progress: &mut dyn FnMut(usize, usize),
+) -> Result<XmlImportReport> {
     let mut report = XmlImportReport::default();
     // `TrackID` → the library's content id, for the playlists.
     let mut ids: HashMap<&str, String> = HashMap::with_capacity(library.tracks.len());
     let total = library.tracks.len();
     for (done, track) in library.tracks.iter().enumerate() {
-        let label = if track.artist.is_empty() { track.title.clone() } else { format!("{} — {}", track.artist, track.title) };
-        let Some(path) = track.path.as_deref() else {
-            report.skipped.push(format!("{label}: not a file"));
-            progress(done + 1, total);
-            continue;
-        };
-        if !path.is_file() {
-            report.skipped.push(format!("{label}: {} is not there", path.display()));
-            progress(done + 1, total);
-            continue;
-        }
-        match writer.import_file(path) {
-            Ok(id) => {
-                report.imported += 1;
-                // What the file's tags do not carry and the document does.
-                if track.rating > 0 {
-                    writer.set_rating(&id, track.rating)?;
-                }
-                if !track.comment.trim().is_empty() {
-                    writer.set_comment(&id, track.comment.trim())?;
-                }
-                report.cues += add_cues(writer, &id, &track.cues)?;
-                report.tracks.push((id.clone(), track.title.clone()));
-                ids.insert(track.id.as_str(), id);
-            }
-            Err(crate::DbError::WriteRefused(reason)) => {
-                // Already in the library: reused, with its own cues kept.
-                match writer.track_id_at(path)? {
-                    Some(id) => {
-                        report.existing += 1;
-                        ids.insert(track.id.as_str(), id);
-                    }
-                    None => report.skipped.push(format!("{label}: {reason}")),
-                }
-            }
-            Err(other) => return Err(other),
+        if let Some(id) = import_track(writer, track, tags, &mut report)? {
+            ids.insert(track.id.as_str(), id);
         }
         progress(done + 1, total);
     }
+    import_tree(writer, &library.nodes, &ids, &mut report)?;
+    Ok(report)
+}
 
+/// One `TRACK`: added to the library, or found already there. Its content
+/// id, or `None` when it was skipped, with the reason on the report.
+fn import_track(writer: &mut Writer, track: &XmlTrack, tags: ImportTags, report: &mut XmlImportReport) -> Result<Option<String>> {
+    let label = if track.artist.is_empty() { track.title.clone() } else { format!("{} — {}", track.artist, track.title) };
+    let Some(path) = track.path.as_deref() else {
+        report.skipped.push(format!("{label}: not a file"));
+        return Ok(None);
+    };
+    if !path.is_file() {
+        report.skipped.push(format!("{label}: {} is not there", path.display()));
+        return Ok(None);
+    }
+    match writer.import_file(path) {
+        Ok(id) => {
+            complete_new_track(writer, &id, track, tags, report)?;
+            Ok(Some(id))
+        }
+        // Already in the library: reused, with its own cues kept.
+        Err(crate::DbError::WriteRefused(reason)) => {
+            let Some(id) = writer.track_id_at(path)? else {
+                report.skipped.push(format!("{label}: {reason}"));
+                return Ok(None);
+            };
+            report.existing += 1;
+            if tags == (ImportTags::Document { existing: true }) {
+                let edits = load_tags(writer, &id, track)?;
+                if !edits.is_empty() {
+                    report.tags_loaded += 1;
+                    report.tag_edits.extend(edits);
+                }
+            }
+            Ok(Some(id))
+        }
+        Err(other) => Err(other),
+    }
+}
+
+/// A track just added from its file: what the document has that the file does not.
+fn complete_new_track(writer: &mut Writer, id: &str, track: &XmlTrack, tags: ImportTags, report: &mut XmlImportReport) -> Result<()> {
+    report.imported += 1;
+    if matches!(tags, ImportTags::Document { .. }) {
+        for (field, value) in text_tags(track) {
+            writer.set_field(id, field, value)?;
+        }
+    }
+    if track.rating > 0 {
+        writer.set_rating(id, track.rating)?;
+    }
+    if !track.comment.trim().is_empty() {
+        writer.set_comment(id, track.comment.trim())?;
+    }
+    report.cues += add_cues(writer, id, &track.cues)?;
+    report.tracks.push((id.to_owned(), track.title.clone()));
+    Ok(())
+}
+
+/// The document's folders and playlists, made or replaced, holding the
+/// tracks `ids` maps their `TrackID`s to.
+fn import_tree(writer: &mut Writer, nodes: &[XmlNode], ids: &HashMap<&str, String>, report: &mut XmlImportReport) -> Result<()> {
     // The tree, in document order: a node's parent is the nearest open node
     // one level up, so a stack of the ids made or reused so far finds it.
     let mut parents: Vec<String> = vec![ROOT.to_owned()];
@@ -381,7 +511,7 @@ pub fn import(writer: &mut Writer, library: &XmlLibrary, progress: &mut dyn FnMu
     // the document pair off with two in the library rather than both landing
     // in the first.
     let mut claimed: HashSet<String> = HashSet::new();
-    for node in &library.nodes {
+    for node in nodes {
         parents.truncate(node.depth + 1);
         let parent = parents.last().cloned().unwrap_or_else(|| ROOT.to_owned());
         let attribute = if node.folder { ATTRIBUTE_FOLDER } else { ATTRIBUTE_PLAYLIST };
@@ -419,7 +549,7 @@ pub fn import(writer: &mut Writer, library: &XmlLibrary, progress: &mut dyn FnMu
         claimed.insert(id.clone());
         parents.push(id);
     }
-    Ok(report)
+    Ok(())
 }
 
 /// The names of the folders and playlists [`import`] would replace: those

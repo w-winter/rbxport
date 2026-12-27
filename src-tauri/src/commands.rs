@@ -5049,8 +5049,10 @@ pub async fn import_xml<R: tauri::Runtime>(
     state: State<'_, Arc<AppState>>,
     path: String,
     replace: Option<bool>,
+    load_tags: Option<bool>,
 ) -> AppResult<XmlImportReportDto> {
-    import_collection(app, state, path, "import_xml", replace.unwrap_or(false), |text| {
+    let tags = ImportTagChoice::Document { load: load_tags };
+    import_collection(app, state, path, "import_xml", replace.unwrap_or(false), tags, |text| {
         let document = rbl_db::xml::XmlLibrary::parse(text);
         if document.tracks.is_empty() && document.nodes.is_empty() {
             return Err(AppError::new(ErrorKind::Malformed, "That is not a rekordbox XML collection."));
@@ -5070,7 +5072,7 @@ pub async fn import_itunes<R: tauri::Runtime>(
     path: String,
     replace: Option<bool>,
 ) -> AppResult<XmlImportReportDto> {
-    import_collection(app, state, path, "import_itunes", replace.unwrap_or(false), |text| {
+    import_collection(app, state, path, "import_itunes", replace.unwrap_or(false), ImportTagChoice::Files, |text| {
         rbl_db::itunes::parse(text)
             .ok_or_else(|| AppError::new(ErrorKind::Malformed, "That is not an iTunes or Music library file."))
     })
@@ -5154,7 +5156,7 @@ pub async fn import_itunes_selected<R: tauri::Runtime>(
     if keep.is_empty() {
         return Err(AppError::new(ErrorKind::Malformed, "Select at least one iTunes playlist to import."));
     }
-    import_collection(app, state, path, "import_itunes_selected", replace.unwrap_or(false), move |text| {
+    import_collection(app, state, path, "import_itunes_selected", replace.unwrap_or(false), ImportTagChoice::Files, move |text| {
         let full = rbl_db::itunes::parse(text)
             .ok_or_else(|| AppError::new(ErrorKind::Malformed, "That is not an iTunes or Music library file."))?;
         Ok(rbl_db::xml::subset(&full, &keep))
@@ -5183,14 +5185,41 @@ pub async fn import_xml_selected<R: tauri::Runtime>(
     path: String,
     ids: Vec<String>,
     replace: Option<bool>,
+    load_tags: Option<bool>,
 ) -> AppResult<XmlImportReportDto> {
     let keep: std::collections::BTreeSet<usize> =
         ids.iter().filter_map(|id| id.strip_prefix("xml:").and_then(|n| n.parse().ok())).collect();
     if keep.is_empty() {
         return Err(AppError::new(ErrorKind::Malformed, "Select at least one rekordbox xml playlist to import."));
     }
-    import_collection(app, state, path, "import_xml_selected", replace.unwrap_or(false), move |text| {
+    let tags = ImportTagChoice::Document { load: load_tags };
+    import_collection(app, state, path, "import_xml_selected", replace.unwrap_or(false), tags, move |text| {
         Ok(rbl_db::xml::subset(&rbl_db::xml::XmlLibrary::parse(text), &keep))
+    })
+    .await
+}
+
+/// Import To Collection over tracks of the tree's rekordbox xml section:
+/// the tracks of the file at `path` whose files are at `paths`, imported as
+/// a whole file's are, with no playlists.
+#[tauri::command]
+pub async fn import_xml_tracks<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, Arc<AppState>>,
+    path: String,
+    paths: Vec<String>,
+    load_tags: Option<bool>,
+) -> AppResult<XmlImportReportDto> {
+    let wanted: std::collections::HashSet<std::path::PathBuf> = paths.into_iter().map(std::path::PathBuf::from).collect();
+    let tags = ImportTagChoice::Document { load: load_tags };
+    import_collection(app, state, path, "import_xml_tracks", false, tags, move |text| {
+        let mut document = rbl_db::xml::XmlLibrary::parse(text);
+        document.nodes.clear();
+        document.tracks.retain(|track| track.path.as_ref().is_some_and(|path| wanted.contains(path)));
+        if document.tracks.is_empty() {
+            return Err(AppError::new(ErrorKind::NotFound, "None of those tracks are in that rekordbox xml file."));
+        }
+        Ok(document)
     })
     .await
 }
@@ -5199,6 +5228,26 @@ pub async fn import_xml_selected<R: tauri::Runtime>(
 /// "Undo Replace Playlist Contents". It names only what Undo reverses, the
 /// replaced playlists' members, not the tracks the import added.
 const REPLACE_PLAYLIST_CONTENTS: &str = "Replace Playlist Contents";
+/// The Edit menu's name for a rekordbox xml import's tags loaded into tracks
+/// already in the library.
+const LOAD_XML_TAGS: &str = "Load Tags from XML";
+
+/// Where an import's tags come from.
+enum ImportTagChoice {
+    /// An iTunes library: the files' own (`ImportTags::Files`).
+    Files,
+    /// A rekordbox xml: the document's. `load` answers whether to load them
+    /// into tracks already in the library too, `None` before it was asked.
+    Document { load: Option<bool> },
+}
+
+/// Why an import stopped before writing anything: a question for the DJ.
+enum ImportQuestion {
+    /// These same-named lists would be replaced.
+    SameNamed(Vec<String>),
+    /// This many tracks are already in the library: load the document's tags into them?
+    LoadTags(usize),
+}
 
 /// Reads a collection file with `parse` and imports what it holds.
 ///
@@ -5213,6 +5262,7 @@ async fn import_collection<R: tauri::Runtime>(
     path: String,
     name: &'static str,
     replace: bool,
+    tags: ImportTagChoice,
     parse: impl FnOnce(&str) -> AppResult<rbl_db::xml::XmlLibrary> + Send + 'static,
 ) -> AppResult<XmlImportReportDto> {
     let state_for_reload = Arc::clone(&state);
@@ -5245,16 +5295,31 @@ async fn import_collection<R: tauri::Runtime>(
                 if !replace {
                     let same_named = rbl_db::xml::same_named_lists(writer.library(), &document)?;
                     if !same_named.is_empty() {
-                        return Ok(Err(same_named));
+                        return Ok(Err(ImportQuestion::SameNamed(same_named)));
                     }
                 }
+                let tags = match tags {
+                    ImportTagChoice::Files => rbl_db::xml::ImportTags::Files,
+                    ImportTagChoice::Document { load: Some(existing) } => rbl_db::xml::ImportTags::Document { existing },
+                    ImportTagChoice::Document { load: None } => {
+                        let existing = rbl_db::xml::existing_tracks(writer, &document)?;
+                        if existing > 0 {
+                            return Ok(Err(ImportQuestion::LoadTags(existing)));
+                        }
+                        rbl_db::xml::ImportTags::Document { existing: false }
+                    }
+                };
                 on_progress(0, document.tracks.len());
-                rbl_db::xml::import(writer, &document, &mut on_progress).map(Ok)
+                rbl_db::xml::import(writer, &document, tags, &mut on_progress).map(Ok)
             })
             .map_err(write_error)?;
         let mut report = match outcome {
             Ok(report) => report,
-            Err(same_named) => {
+            Err(question) => {
+                let (same_named, ask_load_tags) = match question {
+                    ImportQuestion::SameNamed(names) => (names, 0),
+                    ImportQuestion::LoadTags(count) => (Vec::new(), u32::try_from(count).unwrap_or(u32::MAX)),
+                };
                 return Ok((XmlImportReportDto {
                     imported: 0,
                     existing: 0,
@@ -5263,13 +5328,18 @@ async fn import_collection<R: tauri::Runtime>(
                     cues: 0,
                     tracks: Vec::new(),
                     same_named,
+                    ask_load_tags,
+                    tags_loaded: 0,
                 }, false));
             }
         };
-        // A replaced playlist may have changed without a list or track being
-        // made: that, too, needs a reload.
-        let changed_playlists = report.playlist_tracks > 0 || report.playlists_replaced > 0;
+        // A replaced playlist, or tags loaded into tracks already here, may
+        // have changed without a list or track being made: that, too, needs
+        // a reload.
+        let changed_playlists = report.playlist_tracks > 0 || report.playlists_replaced > 0 || report.tags_loaded > 0;
         let replacements = std::mem::take(&mut report.replacements);
+        let tag_edits = std::mem::take(&mut report.tag_edits);
+        let recorded = !replacements.is_empty() || !tag_edits.is_empty();
         if !replacements.is_empty() {
             // Replace existing is one step of history (#501): Undo puts back
             // every replaced playlist's members and order, Redo the file's.
@@ -5280,7 +5350,12 @@ async fn import_collection<R: tauri::Runtime>(
                 LibraryEdit::ReplacePlaylistContents(replacements),
                 REPLACE_PLAYLIST_CONTENTS,
             );
-        } else if report.imported > 0 || report.playlists > 0 || changed_playlists {
+        }
+        if !tag_edits.is_empty() {
+            // Every tag the document loaded into tracks already here, as one step.
+            writing.edit_history.lock().record(LibraryEdit::Track(tag_edits), LOAD_XML_TAGS);
+        }
+        if !recorded && (report.imported > 0 || report.playlists > 0 || changed_playlists) {
             wrote_outside_history(&writing, false);
         }
         Ok((XmlImportReportDto {
@@ -5291,6 +5366,8 @@ async fn import_collection<R: tauri::Runtime>(
             cues: u32::try_from(report.cues).unwrap_or(u32::MAX),
             tracks: report.tracks.into_iter().map(|(id, title)| crate::dto::ImportedTrackDto { id, title }).collect(),
             same_named: Vec::new(),
+            ask_load_tags: 0,
+            tags_loaded: u32::try_from(report.tags_loaded).unwrap_or(u32::MAX),
         }, changed_playlists))
     })
     .await?;
