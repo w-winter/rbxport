@@ -126,7 +126,7 @@ interface PlaylistTree {
 /** The commands the shell itself registers, and so the keys it runs. */
 const SHELL_COMMANDS: ReadonlySet<Action> = new Set<Action>([
   "volumeUp", "volumeDown", "mute", "focusSearch", "clearSearch",
-  "zoomIn", "zoomOut", "zoomReset", "toggleLayout",
+  "zoomIn", "zoomOut", "zoomReset", "toggleLayout", "toggleTree",
 ]);
 
 /**
@@ -508,6 +508,9 @@ function AppBody() {
   // The tree's width, dragged by the splitter. Held here because the grid that
   // sizes both panes lives here.
   const [treeWidth, setTreeWidth] = useState(restored.treeWidth);
+  // Show/Hide Tree View. The tree stays mounted while hidden, so it comes back
+  // on the node, and so the tab, it was showing.
+  const [treeHidden, setTreeHidden] = useState(restored.treeHidden);
   const bodyRef = useRef<HTMLDivElement>(null);
   const dragFrom = useRef<{ x: number; width: number } | null>(null);
   const [bodyWidth, setBodyWidth] = useState(0);
@@ -1147,7 +1150,9 @@ function AppBody() {
 
   // What was dragged is what was asked for; what is drawn is what the window
   // allows, so a window that shrinks and grows again gives the width back.
-  const infoBoundsNow = infoBounds(bodyWidth, treeWidth, subOpen && !subBelow);
+  // The tree's column as drawn: none while Show/Hide Tree View hides it.
+  const treeColumn = treeHidden ? 0 : treeWidth;
+  const infoBoundsNow = infoBounds(bodyWidth, treeColumn, subOpen && !subBelow);
   const infoShown = infoWidth === null || bodyWidth <= 0 ? null : clampWidth(infoWidth, infoBoundsNow);
 
   // Re-clamp when the window changes: a width that fitted a wide window can
@@ -2962,6 +2967,10 @@ function AppBody() {
       changeLayout(layout === "browser" ? deckLayout : "browser");
       return true;
     },
+    toggleTree: ({ repeat }) => {
+      if (!repeat) setTreeHidden((hidden) => !hidden);
+      return true;
+    },
     focusSearch: () => {
       searchRef.current?.focus();
       searchRef.current?.select();
@@ -3605,6 +3614,7 @@ function AppBody() {
       myTagOpen,
       subOpen,
       filterOpen,
+      treeHidden,
       // Only once the real library is up: storing the seed back over itself
       // would keep the first run's rows alive forever.
       tree: [...tree].slice(0, SEEDED_NODES),
@@ -3627,7 +3637,7 @@ function AppBody() {
       masterTempoA: masterTempo.a,
       masterTempoB: masterTempo.b,
     });
-  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual, masterTempo]);
+  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, treeHidden, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual, masterTempo]);
 
   // The last screen, handed to the table until the backend answers. Dropped as
   // soon as the library is up, so a stale row cannot outlive its replacement —
@@ -3888,10 +3898,12 @@ function AppBody() {
         className={styles.body}
         ref={bodyRef}
         style={{
-          ["--tree-w" as string]: `${treeWidth}px`,
+          // SAFETY: a custom property name, which React sets on the style as given.
+          ["--tree-w" as string]: `${treeColumn}px`,
           ...(infoShown === null ? {} : { ["--info-w" as string]: `${infoShown}px` }),
         }}
         data-info={infoOpen || myTagOpen ? "" : undefined}
+        data-tree-hidden={treeHidden ? "" : undefined}
         data-mytag={myTagOpen ? "" : undefined}
         data-sub={subOpen ? "" : undefined}
         data-sub-below={subOpen && subBelow ? "" : undefined}

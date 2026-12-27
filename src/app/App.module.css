@@ -229,6 +229,12 @@
    auto-placed into a second row under everything else. */
 .rightRail { grid-row: 1; grid-column: -1; }
 
+/* Show/Hide Tree View: the tree and its splitter keep their grid places, so
+   the panels after them stay in theirs, at no width and out of sight. */
+.body[data-tree-hidden] { --s-tree-gutter-w: 0px; }
+.body[data-tree-hidden] > [data-browser-pane="tree"],
+.body[data-tree-hidden] > .splitter { visibility: hidden; overflow: hidden; }
+
 /* The gutter between the tree and the browser, which is also the drag handle.
    Black, and narrower than the capture's seven points by request. Painting it
    the tree's own colour, as it was, left no visible gap at all; the `::after`

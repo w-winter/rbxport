@@ -125,6 +125,8 @@ export type Action =
   | "doubleBpm"
   // FULL BROWSER, and from it back to the last layout with a deck.
   | "toggleLayout"
+  // Hides the tree and its rail, or shows them again on the tab last used.
+  | "toggleTree"
   // The waveform zoom cluster's three buttons, for every deck at once.
   | "zoomIn"
   | "zoomOut"
@@ -789,6 +791,8 @@ export const BINDINGS: readonly Binding[] = [
     id: "toggleLayout", group: "General", label: "Toggle the layout (decks and browse screen)", chord: { key: "" },
     action: "toggleLayout", command: "b04d",
   },
+  // App-owned: rekordbox has no command that hides its tree view.
+  { id: "toggleTree", group: "General", label: "Show/Hide Tree View", chord: { key: "" }, action: "toggleTree", pane: "View" },
   { id: "volumeUp", group: "General", label: "Volume", chord: { key: "F12", metaKey: true }, action: "volumeUp", command: "3003" },
   { id: "volumeDown", group: "General", label: "Volume Down", chord: { key: "F11", metaKey: true }, action: "volumeDown", command: "3004" },
   { id: "mute", group: "General", label: "Mute", chord: { key: "F10", metaKey: true }, action: "mute", command: "3005" },

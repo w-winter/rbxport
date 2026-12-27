@@ -39,6 +39,7 @@ describe("sanitiseSession", () => {
       subLayout: "below",
       subHeight: 410,
       filterOpen: true,
+      treeHidden: true,
       tree: [{ id: "pl-7", name: "Set", kind: "playlist", depth: 1 }],
       rows: [{ id: "100", title: "One" }],
       count: 14,

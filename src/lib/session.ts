@@ -56,6 +56,8 @@ export interface Session {
   /** Whether the track filter bar was showing. Its picks are not kept: a
    * library that opens already narrowed reads as a broken one. */
   filterOpen: boolean;
+  /** Whether Show/Hide Tree View had hidden the tree and its rail. */
+  treeHidden: boolean;
   /**
    * The last screen, kept so the window can draw itself before the backend has
    * finished reading the library.
@@ -146,6 +148,7 @@ export const DEFAULT_SESSION: Session = {
   palette: DEFAULT_PALETTE,
   subLayout: "side",
   filterOpen: false,
+  treeHidden: false,
   tree: [],
   rows: [],
   count: 0,
@@ -256,6 +259,7 @@ export function sanitiseSession(value: unknown): Session {
     palette: sanitisePalette(raw.palette),
     subLayout: raw.subLayout === "below" ? "below" : "side",
     filterOpen: raw.filterOpen === true,
+    treeHidden: raw.treeHidden === true,
     tree: records<TreeNode>(raw.tree, SEEDED_NODES),
     rows: records<RowDto>(raw.rows, SEEDED_ROWS).map(({ dateLabels: _oldLocale, ...row }) => row),
     count:
