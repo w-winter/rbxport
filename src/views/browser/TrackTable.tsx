@@ -36,6 +36,7 @@ import {
 } from "@/lib/contextMenus";
 import { hasLooseId } from "@/lib/explorer";
 import { previewFromClick, WaveformPreview } from "./WaveformPreview";
+import { skipPreview, togglePreview } from "@/store/usePreview";
 import styles from "./TrackTable.module.css";
 import { ArtworkAllIcon, ArtworkPartIcon, FilterIcon, GridLockIcon, SortDownIcon, SortUpIcon } from "@/components/icons";
 import { Artwork } from "@/components/Artwork";
@@ -67,6 +68,10 @@ const ROW_H = 25; // --s-row-height
 /** The list's commands its keyboard handler runs: selection and the cursor. */
 const LIST_COMMANDS: ReadonlySet<Action> = new Set<Action>([
   "selectAll", "moveUp", "moveDown", "pageUp", "pageDown", "toTop", "toBottom", "extendUp", "extendDown",
+]);
+/** The keys that go to the main list or the sub-browser's, whichever had the last press. */
+const ACTIVE_BROWSER_COMMANDS: ReadonlySet<Action> = new Set<Action>([
+  "renumberTrackOrder", "showInFinder", "previewPlayStop", "previewSkip",
 ]);
 /**
  * A removal the list asks for: resolves true once the tracks are gone, false
@@ -2253,8 +2258,22 @@ export const TrackTable = memo(function TrackTable({
       if (!repeat) renumber();
       return true;
     },
+    // Preview : Play/Stop and Preview : Skip act on the first selected row in
+    // list order, as rekordbox's `ListViewer::playPausePreview` and
+    // `skipPreviewPlayer` take `getSelectedRow(0)`. Play/Stop needs the
+    // Preview column on show, as rekordbox's does; Skip does not.
+    previewPlayStop: ({ repeat }) => {
+      const row = selectedRows.values().next().value;
+      if (row === undefined || !columns.some(col => col.key === "preview")) return false;
+      if (!repeat) void togglePreview(row.id, row.durationSec * 1000);
+      return true;
+    },
+    previewSkip: () => {
+      const row = selectedRows.values().next().value;
+      return row !== undefined && skipPreview(row.id);
+    },
   }, subBrowser ? "sub" : "main");
-  // Renumber and reveal share the active browser routing. rekordbox hands
+  // Renumber, reveal and the preview keys share the active browser routing. rekordbox hands
   // list commands to the sub-browser's list while the sub-browser has the focus
   // and to the main list otherwise [OBS: `BrowseBasicView::performCommand`
   // @0x1003186f8, rekordbox 7.2.19 macOS]; the focus here is where the last
@@ -2270,7 +2289,7 @@ export const TrackTable = memo(function TrackTable({
       const target = event.target as HTMLElement | null;
       if (event.defaultPrevented || target?.closest?.('[role="dialog"], [role="menu"]')) return;
       const action = dispatch(event, platform, target, keyOverrides);
-      if (action !== "renumberTrackOrder" && action !== "showInFinder") return;
+      if (action === null || !ACTIVE_BROWSER_COMMANDS.has(action)) return;
       if (subBrowser !== subBrowserEngaged) return;
       if (runCommand(action, { scope: subBrowser ? "sub" : "main", repeat: event.repeat })) {
         event.preventDefault();

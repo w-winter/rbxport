@@ -155,6 +155,35 @@ export function stopPreview(): Promise<void> {
     .catch(() => undefined);
 }
 
+/**
+ * How far Preview : Skip moves the preview: rekordbox's
+ * `ListViewer::skipPreviewPlayer` passes 30 seconds to `PreviewPlayer::skipPlay`.
+ */
+export const PREVIEW_SKIP_MS = 30_000;
+
+/**
+ * Preview : Play/Stop on a track: stops the preview if it is playing that
+ * track, and otherwise previews the track from its start, as rekordbox's
+ * `ListViewer::playPausePreview` does.
+ */
+export function togglePreview(trackId: string, durationMs: number): Promise<void> {
+  if (current.trackId === trackId && current.playing) return stopPreview();
+  return startPreview(trackId, 0, durationMs);
+}
+
+/**
+ * Preview : Skip on a track: moves its preview on `PREVIEW_SKIP_MS`, or stops
+ * it when that reaches the end, as rekordbox's `PreviewPlayer::skipPlay` pauses
+ * there. Returns false, doing nothing, unless the preview is playing that track.
+ */
+export function skipPreview(trackId: string): boolean {
+  if (current.trackId !== trackId || !current.playing || current.durationMs <= 0) return false;
+  const target = previewPositionMs(current) + PREVIEW_SKIP_MS;
+  if (target >= current.durationMs) void stopPreview();
+  else void startPreview(trackId, target, current.durationMs);
+  return true;
+}
+
 /** Told why a preview was refused. Returns its own unsubscribe. */
 export function onPreviewError(listener: (message: string) => void): () => void {
   errorListeners.add(listener);

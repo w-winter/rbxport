@@ -265,10 +265,10 @@ rekordbox's own pane: no Windows binary or rekordbox install was read, and
 Windows keys are the macOS keys with `command` as ctrl and `option` as alt
 [ASSUME]. Physical key events on Windows stay a native acceptance gate.
 
-**Export tree** (rekordbox's 10 groups, 206 rows): 110 are built on
+**Export tree** (rekordbox's 10 groups, 206 rows): 112 are built on
 rekordbox's own default chord; 68 are built and unbound, as rekordbox binds
 no key to them by default; two are built unbound here on a different chord
-because Command/Ctrl+cursor down/up already navigate the browser; 26 rows are
+because Command/Ctrl+cursor down/up already navigate the browser; 24 rows are
 not built, listed here as the follow-up set. Each is a command whose
 underlying feature RBXport lacks, or an action it has not yet exposed;
 RBXport shows none of them as a working shortcut.
@@ -283,9 +283,15 @@ would use Command/Ctrl+cursor down/up, which already runs Cursor to Bottom/Top;
 the conflict is recorded as two different-chord rows. Player B has no list
 continuation callback, so `311a`/`311b` remain unavailable.
 
+`7001` Preview : Play/Stop and `7002` Preview : Skip are built on the Export preset's Command/Ctrl+P and Command/Ctrl+[, and are unbound in the Performance presets, which leave both commands out. Each acts on the list that had the last press, the main browser's or the sub-browser's. `[OBS static]` rekordbox 7.3.0.0379 (macOS arm64):
+
+- `ListViewer::performCommand` sends `7001` to `ListViewer::playPausePreview` and `7002` to `ListViewer::skipPreviewPlayer(true)`.
+- `playPausePreview` runs only while the Preview column (68) is on show. It takes the list's first selected row (`getSelectedRow(0)`). If the preview is playing that track, it stops the preview. Otherwise it previews that track from 0.
+- `skipPreviewPlayer(true)` runs only while the preview is playing the first selected row's track. It calls `PreviewPlayer::skipPlay(30.0)`, which moves the preview to 30 × 1000 ms past `getPlayingTimeMs` with `movePosition`. When that time reaches `getTotalTimeMs`, `skipPlay` calls `pause` instead. RBXport stops its preview at that point, because its preview player stops rather than pauses.
+
 | Group | Not built (rekordbox command id) |
 | --- | --- |
-| Browse | `7000` Search for tracks in Collections, `7005` Search playlists/folders, `7001` Preview Play/Stop, `7002` Preview Skip |
+| Browse | `7000` Search for tracks in Collections, `7005` Search playlists/folders |
 | Player A / B | `301d`/`311d` Time Mode, `303c` Loop/Cue, `3046` Expand and `3047` Shrink beat intervals, the 1/64 to 1/2 and 64 beat loops (`u1/64`, `u1/32`, `u1/16`, `u1/8`, `u1/4`, `u1/2`, `u64`: rows with no key and no rekordbox id in the capture) |
 | General | `1001` Quit rekordbox (the app's own Quit item takes the key) |
 | Track | `b137` Undo track load (Command+Z is the History menu's Undo), `b138` Display in bold |
@@ -328,7 +334,7 @@ Windows native key capture remains [UNKNOWN].
 
 | Draft | Commands and required feature |
 | --- | --- |
-| Library search and preview | `7000` collection search, `7005` playlist search, `7001`/`7002` preview transport; define matching UI and focus behavior. |
+| Library search | `7000` collection search, `7005` playlist search; define matching UI and focus behavior. |
 | Deck transport and loops | `300f`/`3010`/`3011` and `310f`/`3110`/`3111` fractional beat loops, `30a5`/`31a5` auto beat loop, `304c`/`314c` Beat Sync Master, `3060`/`3160` Reverse and `3061`/`3161` Slip Reverse; implement the underlying controls first. |
 | Deck views | `303c` Loop/Cue, `3046`/`3047` and `3146`/`3147` beat intervals, `b04c` Split Screen, `b11b` Tag List, and `311a`/`311b` Player B list continuation; establish the actual view or list behavior first. |
 | Mixer and recording | `30a7`/`31a7` metronome volume, `f000` sampler playback family, `f010` sampler pause family, `d0f0` recording transport; add the absent feature before mapping keys. |

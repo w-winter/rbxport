@@ -38,6 +38,10 @@ export type Action =
   // Track > Locate track loaded on deck (command + L): scrolls the list to
   // the track a deck holds and highlights it.
   | "locateLoaded"
+  // Browse > Preview : Play/Stop and Preview : Skip (command + P, command + [):
+  // the browser's preview of the list's selected track.
+  | "previewPlayStop"
+  | "previewSkip"
   // Playlist > Renumber Track Order: the open playlist's track numbers are
   // rewritten to the order the list shows. rekordbox's command 0x500e, which
   // no preset binds, so it waits for a key from the Keyboard pane.
@@ -675,6 +679,8 @@ export const BINDINGS: readonly Binding[] = [
   { id: "loadLeftDeck", group: "Browse", label: "Load track to Left Deck", chord: { key: "" }, action: "loadPlayer1", command: "b12d", pane: "Browse" },
   { id: "loadRightDeck", group: "Browse", label: "Load track to Right Deck", chord: { key: "" }, action: "loadPlayer2", command: "b12e", pane: "Browse" },
   { id: "locateLoaded", group: "Browse", label: "Locate track loaded on deck", chord: { key: "l", metaKey: true }, action: "locateLoaded", command: "b139" },
+  { id: "previewPlayStop", group: "Browse", label: "Preview : Play/Stop", chord: { key: "p", metaKey: true }, action: "previewPlayStop", command: "7001" },
+  { id: "previewSkip", group: "Browse", label: "Preview : Skip", chord: { key: "[", metaKey: true }, action: "previewSkip", command: "7002" },
   // App default: reveal the selected file; configurable under Track.
   { id: "showInFinder", group: "Browse", label: "Show in Finder", chord: { key: "r", metaKey: true }, action: "showInFinder", command: "400d" },
   // Native command rows have no default chord in the Export preset.

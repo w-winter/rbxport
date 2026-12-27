@@ -44,10 +44,10 @@ describe("the Export key map audit (#412)", () => {
     for (const id of result.different) {
       expect(BINDINGS.find((b) => b.command === id)?.chord.key).toBe("");
     }
-    expect(result.same).toHaveLength(110);
+    expect(result.same).toHaveLength(112);
     expect(result.unbound).toHaveLength(69);
     expect(result.notBuilt).toEqual([
-      "7000", "7005", "7001", "7002", "301d", "u1/64", "u1/32", "u1/16", "u1/8", "u1/4",
+      "7000", "7005", "301d", "u1/64", "u1/32", "u1/16", "u1/8", "u1/4",
       "u1/2", "u64", "303c", "3046", "3047", "311d", "ub1/64", "ub1/32", "ub1/16", "ub1/8", "ub1/4",
       "ub1/2", "ub64", "1001", "b137", "b138",
     ]);
