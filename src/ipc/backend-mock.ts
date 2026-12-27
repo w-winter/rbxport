@@ -813,6 +813,44 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     membership.set(playlist, [...next]);
   };
 
+  /** Moves a playlist or folder in the tree, as `movePlaylist` does, without recording it. */
+  const moveNode = (id: string, parent: string, index: number | undefined): void => {
+    const from = tree.findIndex((n) => n.id === id);
+    if (from < 0) return;
+    // A folder cannot be put inside itself: the subtree would be detached
+    // from the tree and never seen again. The backend refuses it, so does this.
+    const span = subtreeLength(from);
+    const moving = tree.slice(from, from + span);
+    if (moving.some((n) => n.id === parent)) {
+      throw new Error("that would put a folder inside itself");
+    }
+
+    // Where it is going, decided before the tree is disturbed.
+    const siblings = childrenOf(parent).filter((n) => n.id !== id);
+    const at = Math.min(index ?? siblings.length, siblings.length);
+    const after = siblings[at];
+
+    tree.splice(from, span);
+    // Its new level, carried down through everything under it.
+    const depth = parent === TREE_ROOT ? 1 : (findNode(parent)?.depth ?? 0) + 1;
+    const shift = depth - (moving[0]?.depth ?? depth);
+    for (const node of moving) node.depth += shift;
+
+    let to: number;
+    if (after) {
+      to = tree.findIndex((n) => n.id === after.id);
+    } else if (parent === TREE_ROOT) {
+      const histories = tree.findIndex(
+        (n) => n.depth === 0 && n.id !== "all" && n.id !== "playlists",
+      );
+      to = histories < 0 ? tree.length : histories;
+    } else {
+      const start = tree.findIndex((n) => n.id === parent);
+      to = start < 0 ? tree.length : start + subtreeLength(start);
+    }
+    tree.splice(to < 0 ? tree.length : to, 0, ...moving);
+  };
+
   const recordEdit = async (edit: MockEdit): Promise<EditHistoryState> => {
     await bump(false);
     editUndo.push(edit);
@@ -1266,48 +1304,25 @@ export function createMockBackend(options: MockOptions = {}): Backend {
         redo: () => { const target = findNode(id); if (target) target.name = name; },
       });
     },
-    movePlaylist: (id, parent, index) => {
+    movePlaylist: async (id, parent, index) => {
       const before = treeSnapshot();
-      const from = tree.findIndex((n) => n.id === id);
-      if (from < 0) return recordEdit({ label: "Move Playlist", undo: () => restoreTree(before), redo: () => restoreTree(before) });
-      // A folder cannot be put inside itself: the subtree would be detached
-      // from the tree and never seen again. The backend refuses it, so does this.
-      const span = subtreeLength(from);
-      const moving = tree.slice(from, from + span);
-      if (moving.some((n) => n.id === parent)) {
-        return Promise.reject(new Error("that would put a folder inside itself"));
-      }
-
-      // Where it is going, decided before the tree is disturbed.
-      const siblings = childrenOf(parent).filter((n) => n.id !== id);
-      const at = Math.min(index ?? siblings.length, siblings.length);
-      const after = siblings[at];
-
-      tree.splice(from, span);
-      // Its new level, carried down through everything under it.
-      const depth = parent === TREE_ROOT ? 1 : (findNode(parent)?.depth ?? 0) + 1;
-      const shift = depth - (moving[0]?.depth ?? depth);
-      for (const node of moving) node.depth += shift;
-
-      let to: number;
-      if (after) {
-        to = tree.findIndex((n) => n.id === after.id);
-      } else if (parent === TREE_ROOT) {
-        const histories = tree.findIndex(
-          (n) => n.depth === 0 && n.id !== "all" && n.id !== "playlists",
-        );
-        to = histories < 0 ? tree.length : histories;
-      } else {
-        const start = tree.findIndex((n) => n.id === parent);
-        to = start < 0 ? tree.length : start + subtreeLength(start);
-      }
-      tree.splice(to < 0 ? tree.length : to, 0, ...moving);
+      moveNode(id, parent, index);
       const afterTree = treeSnapshot();
-      return recordEdit({
-        label: "Move Playlist",
-        undo: () => restoreTree(before),
-        redo: () => restoreTree(afterTree),
-      });
+      return recordEdit({ label: "Move Playlist", undo: () => restoreTree(before), redo: () => restoreTree(afterTree) });
+    },
+    movePlaylists: async (ids, parent, index) => {
+      const before = treeSnapshot();
+      // The first sibling left after the place, found before anything moves:
+      // each node in turn goes in just ahead of it, so the group lands as one run.
+      const staying = childrenOf(parent).filter((n) => !ids.includes(n.id));
+      const next = staying[Math.min(index ?? staying.length, staying.length)];
+      for (const id of ids) {
+        const siblings = childrenOf(parent).filter((n) => n.id !== id);
+        const at = next ? siblings.findIndex((n) => n.id === next.id) : siblings.length;
+        moveNode(id, parent, at);
+      }
+      const afterTree = treeSnapshot();
+      return recordEdit({ label: "Move Playlist", undo: () => restoreTree(before), redo: () => restoreTree(afterTree) });
     },
     sortItems: async (folder, order, language) => {
       // The Playlists heading's run, or a folder's, one level down.

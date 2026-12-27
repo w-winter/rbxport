@@ -92,6 +92,8 @@ pub(crate) enum LibraryEdit {
     DeletePlaylist(rbl_db::write::PlaylistDeletion),
     RenamePlaylist(rbl_db::write::PlaylistRename),
     MovePlaylist(rbl_db::write::PlaylistMove),
+    /// The tree's drag of several playlists and folders, as one step.
+    MovePlaylists(rbl_db::write::PlaylistGroupMove),
     /// A folder drop's Replace existing (#426): the replaced list and the
     /// playlist made in its place, undone and redone as one step.
     ReplacePlaylist(rbl_db::write::ListReplacement),
@@ -180,6 +182,7 @@ impl LibraryEdit {
             Self::MyTagMove(edit) => edit.is_empty(),
             Self::RenamePlaylist(_) | Self::MovePlaylist(_) | Self::ReplacePlaylist(_) | Self::CreatePlaylist(_) => false,
             Self::SortPlaylists(edit) => edit.is_empty(),
+            Self::MovePlaylists(edit) => edit.is_empty(),
             Self::Cues(edit) => edit.is_empty(),
             Self::CueTools(batch) => batch.is_empty(),
             Self::PlaylistEdit(edit) => edit.is_empty(),

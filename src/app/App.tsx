@@ -2184,11 +2184,12 @@ function AppBody() {
     [write],
   );
 
-  const moveNode = useCallback(
-    (node: TreeNode, parent: string, index: number) => {
+  const moveNodes = useCallback(
+    (nodes: readonly TreeNode[], parent: string, index: number | undefined) => {
       write(async (backend) => {
-        await backend.edits.movePlaylist(node.id, parent, index);
-        return `Moved ${node.name}.`;
+        await backend.edits.movePlaylists(nodes.map((node) => node.id), parent, index);
+        const [only] = nodes;
+        return nodes.length === 1 && only ? `Moved ${only.name}.` : `Moved ${nodes.length} items.`;
       });
     },
     [write],
@@ -3699,7 +3700,7 @@ function AppBody() {
     onDropFiles: canDropCollectionFiles ? importDroppedFilesTo : undefined,
     onExport: exportPlaylist, exportDevices: menuDevices, onExportFile: exportPlaylistFile, onCreatePlaylist: createPlaylistIn,
     onCreateFolder: createFolderIn, onDeleteNode: deleteNode, onRenameNode: renameNode,
-    onMoveNode: readOnly ? undefined : moveNode, onExpand: expandNode,
+    onMoveNodes: readOnly ? undefined : moveNodes, onExpand: expandNode,
     deviceLibraryErrors: deviceLibraries.errors,
     showCounts: viewPrefs.playlistCounts, onOpenSync: openSyncManager,
     onCreateSmartPlaylist: createSmartPlaylistIn, onEditSmartPlaylist: editSmartPlaylist,
@@ -3711,7 +3712,7 @@ function AppBody() {
   }), [
     draggedTracks, addDraggedTo, addDraggedToDevice, exportDraggedTo, readOnly, canDropCollectionFiles, importDroppedFilesTo, importExplorerFolder,
     importPlaylistFilesTo, exportPlaylist, menuDevices, exportPlaylistFile,
-    createPlaylistIn, createFolderIn, deleteNode, renameNode, moveNode, expandNode, deviceLibraries.errors,
+    createPlaylistIn, createFolderIn, deleteNode, renameNode, moveNodes, expandNode, deviceLibraries.errors,
     viewPrefs.playlistCounts, openSyncManager, createSmartPlaylistIn, editSmartPlaylist,
     addPlaylistArtwork, addToShortcut, sortItems, createOnDevice, renameOnDevice, deleteOnDevice,
     importFromDevice, ejectDevice, ejectingDeviceId, syncing,
@@ -3945,7 +3946,7 @@ function AppBody() {
           onCreateFolder={createFolderIn}
           onDeleteNode={deleteNode}
           onRenameNode={renameNode}
-          onMoveNode={readOnly ? undefined : moveNode}
+          onMoveNodes={readOnly ? undefined : moveNodes}
           readOnly={readOnly}
           onExpand={expandNode}
           initialExpansion={restored.treeExpansion}

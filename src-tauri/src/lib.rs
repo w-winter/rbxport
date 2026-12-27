@@ -745,6 +745,7 @@ pub fn run() {
             commands::create_folder,
             commands::rename_playlist,
             commands::move_playlist,
+            commands::move_playlists,
             commands::sort_playlist_items,
             commands::delete_playlist,
             commands::delete_playlist_children,

@@ -2232,6 +2232,11 @@ export interface Edits {
    */
   movePlaylist(id: string, parent: string, index?: number): Promise<EditHistoryState>;
   /**
+   * Moves `ids`, in this order, under `parent` as one run from `index`,
+   * counted with all of them lifted out (left out, they go last), as one Undo step.
+   */
+  movePlaylists(ids: readonly string[], parent: string, index?: number): Promise<EditHistoryState>;
+  /**
    * Sort Items: the children of `folder` (`TREE_ROOT` for the Playlists
    * heading) put in `order`, one level, playlists and folders together. Names compare by the ICU collation rekordbox uses for
    * `language` (a BCP 47 tag, the UI's language), which also orders equal

@@ -29,12 +29,19 @@ import { useCommands } from "@/store/useCommands";
 import { exportsToFile, makesPlaylists, publishTreeMenuState } from "@/lib/menuBar";
 import { deviceDropPath } from "@/lib/deviceLibrary";
 import { useTranslation } from "@/i18n";
+import { contextPress, pressModifier } from "@/lib/selection";
+import { detectPlatform } from "@/lib/shortcuts";
 
 /**
  * The drag type a playlist or folder carries its id in while it is picked up,
  * so a stick in either browser's tree can tell it from tracks and take it.
  */
 export const TREE_NODE_DRAG = "application/x-rbx-tree-node";
+
+/** What can be picked up and moved within the playlists, alone or several together. */
+const MOVABLE_KINDS: ReadonlySet<TreeNode["kind"]> = new Set(["playlist", "smartPlaylist", "folder"]);
+/** macOS, where a Control-click is the context menu's press, not a toggle. */
+const MAC = detectPlatform().mac;
 
 type MoveEdge = "above" | "below" | "into";
 
@@ -85,7 +92,7 @@ function RenameField({ name, onCommit, onCancel }: {
 }
 
 const Row = memo(function Row({
-  node, selected, branch, open, onSelect, onToggle, droppable, deviceDroppable, onDropTracks, onDropDeviceTracks,
+  node, selected, grouped, branch, open, onPress, onClick, onToggle, droppable, deviceDroppable, onDropTracks, onDropDeviceTracks,
   onDropFiles, onMenu, count,
   renaming, onRename, onRenameEnd, onRenameStart, doubleClickToEdit,
   movable, moveEdge, onMoveStart, onMoveOver, onMoveDrop, onMoveEnd,
@@ -94,6 +101,11 @@ const Row = memo(function Row({
 }: {
   node: TreeNode;
   selected: boolean;
+  /**
+   * This row is one of several picked together, so a click on it picks it
+   * alone rather than starting a rename.
+   */
+  grouped: boolean;
   /** This row is being renamed, so its name is an input rather than a label. */
   renaming: boolean;
   onRename: ((node: TreeNode, name: string) => void) | undefined;
@@ -129,7 +141,9 @@ const Row = memo(function Row({
   /** Whether anything sits under this node, so it can be opened at all. */
   branch: boolean;
   open: boolean;
-  onSelect: (node: TreeNode) => void;
+  /** A press on the row, whose modifier keys say what it does to the selection. */
+  onPress: (node: TreeNode, e: React.MouseEvent) => void;
+  onClick: (node: TreeNode, e: React.MouseEvent) => void;
   onToggle: (node: TreeNode) => void;
   onEjectDevice: ((node: TreeNode) => void) | undefined;
   ejecting: boolean;
@@ -231,7 +245,8 @@ const Row = memo(function Row({
       data-ejecting={ejecting || undefined}
       style={{ paddingLeft: `${14 + node.depth * 20}px` }}
       // A note is information, not a place: nothing to select.
-      onMouseDown={() => node.kind !== "note" && onSelect(node)}
+      onMouseDown={(e) => node.kind !== "note" && onPress(node, e)}
+      onClick={(e) => onClick(node, e)}
       draggable={movable && !renaming}
       onKeyDown={(e) => {
         if (e.key !== "F2" || renaming || !onRenameStart) return;
@@ -342,7 +357,7 @@ const Row = memo(function Row({
         <span className={styles.label}
           onMouseDown={(e) => {
             // Capture selection before the row's mousedown selects it.
-            pressedOnSelected.current = selected && e.button === 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey;
+            pressedOnSelected.current = selected && !grouped && e.button === 0 && !e.shiftKey && !e.metaKey && !e.ctrlKey;
           }}
           onClick={() => {
             if (!doubleClickToEdit && pressedOnSelected.current) onRenameStart?.(node);
@@ -434,12 +449,15 @@ export interface TreeViewProps {
   onDeleteNode?: (node: TreeNode) => void;
   onRenameNode?: (node: TreeNode, name: string) => void;
   /**
-   * Put `node` under `parent` at `index` among that parent's children.
+   * Put `nodes`, in this order, under `parent` as one run from `index`,
+   * counted among that parent's children with all of them lifted out;
+   * `undefined` appends.
    *
    * `parent` is `TREE_ROOT` for the top of the playlists. Absent where the
-   * tree cannot be rearranged, which is what makes the rows undraggable.
+   * tree cannot be rearranged, which is what makes the rows undraggable and
+   * leaves ⌘ and Shift picking one row.
    */
-  onMoveNode?: ((node: TreeNode, parent: string, index: number) => void) | undefined;
+  onMoveNodes?: ((nodes: readonly TreeNode[], parent: string, index: number | undefined) => void) | undefined;
   /** rekordbox is running, so every write is greyed rather than raced. */
   readOnly?: boolean;
   /** Preferences: the number of tracks after each playlist's name. */
@@ -516,7 +534,7 @@ export const TreeView = memo(function TreeView({
   nodes, selectedId, side = "main", onSelect, dragging, canDropToDevicePlaylists, onDropTracks, onDropDeviceTracks,
   onDropFiles, onExport, exportDevices, onExportFile, onImportFolderPlaylist, onImportPlaylistFile,
   draggingToDevice = false, onDropTracksOnDevice,
-  onCreatePlaylist, onCreateFolder, onDeleteNode, onRenameNode, onMoveNode, readOnly = false,
+  onCreatePlaylist, onCreateFolder, onDeleteNode, onRenameNode, onMoveNodes, readOnly = false,
   onExpand, showCounts = false, onOpenSync,
   initialExpansion, onExpansionChange,
   onCreateSmartPlaylist, onEditSmartPlaylist, onAddArtwork, onAddToShortcut, onSortItems,
@@ -664,8 +682,12 @@ export const TreeView = memo(function TreeView({
     if (readOnly) endRename();
   }, [readOnly, endRename]);
 
-  /** The node in hand while it is being dragged somewhere else in the tree. */
-  const [moving, setMoving] = useState<TreeNode | null>(null);
+  /**
+   * What is in hand while it is dragged somewhere else in the tree: the nodes
+   * to move, outermost only, in tree order, and every id they take with them,
+   * which they cannot land in.
+   */
+  const [moving, setMoving] = useState<{ nodes: readonly TreeNode[]; ids: ReadonlySet<string> } | null>(null);
   const [moveTo, setMoveTo] = useState<
     { node: TreeNode; edge: MoveEdge } | null
   >(null);
@@ -690,14 +712,8 @@ export const TreeView = memo(function TreeView({
     };
   }, [moving, endMove]);
 
-  /** Everything the node in hand would take with it, which it cannot land in. */
-  const carriedIds = useMemo(
-    () => (moving ? subtreeIds(nodes, moving) : null),
-    [moving, nodes],
-  );
-
-  const canMoveTo = useCallback((node: TreeNode) => carriedIds !== null && !carriedIds.has(node.id)
-    && (node.kind === "playlist" || node.kind === "smartPlaylist" || node.kind === "folder"), [carriedIds]);
+  const canMoveTo = useCallback((node: TreeNode) => moving !== null && !moving.ids.has(node.id)
+    && MOVABLE_KINDS.has(node.kind), [moving]);
 
   const onMoveOver = useCallback(
     (node: TreeNode, edge: MoveEdge) => {
@@ -712,22 +728,22 @@ export const TreeView = memo(function TreeView({
   );
 
   const onMoveDrop = useCallback((target: TreeNode, edge: MoveEdge) => {
-    const node = moving;
+    const carried = moving;
     endMove();
-    if (!onMoveNode || !node || !canMoveTo(target)) return false;
+    if (!onMoveNodes || !carried || !canMoveTo(target)) return false;
     if (edge === "into") {
       // A folder's middle says "in here", not where in here, so it appends.
-      onMoveNode(node, target.id, childrenOf(nodes, target.id).length);
+      onMoveNodes(carried.nodes, target.id, undefined);
       return true;
     }
     const parent = containerOf(nodes, target);
-    // Counted with the node lifted out, which is how the backend reads it.
-    const siblings = childrenOf(nodes, parent).filter((n) => n.id !== node.id);
+    // Counted with what is in hand lifted out, which is how the backend reads it.
+    const siblings = childrenOf(nodes, parent).filter((n) => !carried.ids.has(n.id));
     const at = siblings.findIndex((n) => n.id === target.id);
     if (at < 0) return false;
-    onMoveNode(node, parent, edge === "below" ? at + 1 : at);
+    onMoveNodes(carried.nodes, parent, edge === "below" ? at + 1 : at);
     return true;
-  }, [moving, canMoveTo, endMove, onMoveNode, nodes]);
+  }, [moving, canMoveTo, endMove, onMoveNodes, nodes]);
 
   // A playlist or folder dropped on a stick: Export Playlist / Export Folder
   // to it. Found by id in this tree's nodes, which hold the playlists
@@ -838,6 +854,89 @@ export const TreeView = memo(function TreeView({
     row?.scrollIntoView({ block: "start" });
   }, [selectedId]);
 
+  /**
+   * Playlists and folders picked together with ⌘ or Shift, to be dragged as
+   * one. Kept with the node selected when the group was made, and in force
+   * only while that node is still the selected one: a selection changed any
+   * other way (a rail jump, a new playlist, a plain click) ends it.
+   */
+  const [group, setGroup] = useState<{ ids: ReadonlySet<string>; current: string } | null>(null);
+  const picked = group !== null && group.current === selectedId && group.ids.size > 1 ? group.ids : null;
+  /** The node a Shift-click runs from: the one clicked last. */
+  const anchor = useRef<string | null>(null);
+  /** A plain press on a picked node, which may start a drag of the group; its click picks it alone. */
+  const pressedInGroup = useRef<string | null>(null);
+  const groupable = useCallback((node: TreeNode) => Boolean(onMoveNodes) && MOVABLE_KINDS.has(node.kind), [onMoveNodes]);
+  const selectAlone = useCallback((node: TreeNode) => {
+    setGroup(null);
+    anchor.current = node.id;
+    onSelect(node);
+  }, [onSelect]);
+
+  // ⌘ adds a node or takes it off, Shift adds the run of rows from the node
+  // clicked last, as the track list's selection does (`src/lib/selection.ts`).
+  // The track list follows the node clicked last.
+  const pressNode = useCallback((node: TreeNode, e: React.MouseEvent) => {
+    pressedInGroup.current = null;
+    const how = pressModifier(e, MAC);
+    if (how === "none" || !groupable(node)) {
+      // A plain press on one of the group may start a drag of it; its click picks it alone.
+      if (how === "none" && !contextPress(e, MAC) && picked?.has(node.id)) pressedInGroup.current = node.id;
+      else selectAlone(node);
+      return;
+    }
+    const current = nodes.find((n) => n.id === selectedId);
+    const base: ReadonlySet<string> = picked ?? new Set(current && groupable(current) ? [current.id] : []);
+    if (how === "range") {
+      const from = visible.findIndex((n) => n.id === (anchor.current ?? selectedId));
+      const to = visible.findIndex((n) => n.id === node.id);
+      if (from < 0 || to < 0) {
+        selectAlone(node);
+        return;
+      }
+      const run = visible.slice(Math.min(from, to), Math.max(from, to) + 1).filter(groupable).map((n) => n.id);
+      anchor.current = node.id;
+      setGroup({ ids: new Set([...base, ...run]), current: node.id });
+      onSelect(node);
+      return;
+    }
+    anchor.current = node.id;
+    if (!base.has(node.id)) {
+      setGroup({ ids: new Set([...base, node.id]), current: node.id });
+      onSelect(node);
+      return;
+    }
+    // ⌘ on the one node left keeps it selected.
+    if (base.size === 1) return;
+    const ids = new Set(base);
+    ids.delete(node.id);
+    const next = nodes.find((n) => n.id === (node.id === selectedId ? [...ids].at(-1) : selectedId));
+    if (!next) return;
+    setGroup({ ids, current: next.id });
+    if (next.id !== selectedId) onSelect(next);
+  }, [groupable, picked, nodes, selectedId, visible, selectAlone, onSelect]);
+
+  const clickNode = useCallback((node: TreeNode, e: React.MouseEvent) => {
+    if (pressedInGroup.current !== node.id) return;
+    pressedInGroup.current = null;
+    if (e.button === 0 && pressModifier(e, MAC) === "none") selectAlone(node);
+  }, [selectAlone]);
+
+  // A picked node takes the whole group with it, in tree order; anything
+  // inside a folder that is going too goes as part of it.
+  const startMove = useCallback((node: TreeNode) => {
+    pressedInGroup.current = null;
+    const wanted = picked?.has(node.id) ? picked : new Set([node.id]);
+    const carried: TreeNode[] = [];
+    const ids = new Set<string>();
+    for (const n of nodes) {
+      if (!wanted.has(n.id) || ids.has(n.id)) continue;
+      carried.push(n);
+      for (const id of subtreeIds(nodes, n)) ids.add(id);
+    }
+    setMoving({ nodes: carried, ids });
+  }, [picked, nodes]);
+
   return (
     <nav className={styles.tree} aria-label="Library" data-browser-pane="tree" data-browser-side={side}>
       <SourceRail
@@ -852,16 +951,18 @@ export const TreeView = memo(function TreeView({
       <div className={styles.content}>
       <SearchField className={styles.search} value={query} onChange={setQuery} scope={scope} onScopeChange={setScope}
         options={TREE_SEARCH_OPTIONS} menuWidth={154} label="Search library tree" scopeLabel="Tree search scope" />
-      <div className={styles.nodes} role="tree" ref={list} style={listVars}>
+      <div className={styles.nodes} role="tree" aria-multiselectable={onMoveNodes ? true : undefined} ref={list} style={listVars}>
         {visible.map((node) => {
           const libraryError = expansion.expanded.has(node.id) ? deviceLibraryErrors?.get(node.id) : undefined;
           return <Row
             key={node.id}
             node={node}
-            selected={node.id === selectedId}
+            selected={node.id === selectedId || picked?.has(node.id) === true}
+            grouped={picked?.has(node.id) === true}
             branch={branches.has(node.id)}
             open={!collapsed.has(node.id)}
-            onSelect={onSelect}
+            onPress={pressNode}
+            onClick={clickNode}
             onToggle={onToggle}
             droppable={Boolean(dragging) && node.kind === "playlist"}
             deviceDroppable={Boolean(dragging && canDropToDevicePlaylists && onDropDeviceTracks) && node.kind === "devicePlaylist"}
@@ -876,11 +977,10 @@ export const TreeView = memo(function TreeView({
             onRenameStart={readOnly || !canRename ? undefined : beginRename}
             doubleClickToEdit={doubleClickToEdit}
             movable={
-              Boolean(onMoveNode) &&
-              (node.kind === "playlist" || node.kind === "smartPlaylist" || node.kind === "folder")
+              Boolean(onMoveNodes) && MOVABLE_KINDS.has(node.kind)
             }
             moveEdge={moveTo?.node.id === node.id ? moveTo.edge : null}
-            onMoveStart={onMoveNode ? setMoving : undefined}
+            onMoveStart={onMoveNodes ? startMove : undefined}
             onMoveOver={moving ? onMoveOver : undefined}
             onMoveDrop={moving ? onMoveDrop : undefined}
             onMoveEnd={endMove}

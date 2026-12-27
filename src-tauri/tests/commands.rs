@@ -802,6 +802,25 @@ fn a_folder_drop_replacement_refuses_undo_after_its_playlist_changed() {
 }
 
 #[test]
+fn several_playlists_move_together_and_one_undo_puts_them_back() {
+    let s = shell();
+    run(commands::create_folder(s.handle(), s.state(), "Sets".into(), ROOT.into(), None)).unwrap();
+    let folder = s.node("Sets");
+    run(commands::create_playlist(s.handle(), s.state(), "Friday".into(), ROOT.into(), None)).unwrap();
+    run(commands::create_playlist(s.handle(), s.state(), "Saturday".into(), ROOT.into(), None)).unwrap();
+    let ids = vec![s.node("Friday").id, s.node("Saturday").id];
+    let depths = |s: &Shell| (s.node("Friday").depth, s.node("Saturday").depth);
+
+    let moved = run(commands::move_playlists(s.handle(), s.state(), ids, folder.id, None)).unwrap();
+    assert_eq!(moved.undo_label.as_deref(), Some("Move Playlist"));
+    assert_eq!(depths(&s), (2, 2));
+    run(commands::undo_edit(s.handle(), s.state())).unwrap();
+    assert_eq!(depths(&s), (1, 1), "one undo puts both back");
+    run(commands::redo_edit(s.handle(), s.state())).unwrap();
+    assert_eq!(depths(&s), (2, 2));
+}
+
+#[test]
 fn library_history_names_and_reverses_each_supported_edit() {
     let s = shell();
     run(commands::create_folder(s.handle(), s.state(), "Sets".into(), ROOT.into(), None)).unwrap();

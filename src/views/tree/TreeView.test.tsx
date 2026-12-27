@@ -250,7 +250,7 @@ describe("TreeView folder moves", () => {
   function startMove() {
     const move = vi.fn();
     act(() => root.render(<TreeView nodes={[rootNode, source, carried, target, existing]} selectedId={source.id}
-      onSelect={() => {}} onMoveNode={move} initialExpansion={{ expanded: [rootNode.id, source.id, target.id], collapsed: [] }} />));
+      onSelect={() => {}} onMoveNodes={move} initialExpansion={{ expanded: [rootNode.id, source.id, target.id], collapsed: [] }} />));
     drag(row(source.name), "dragstart");
     return move;
   }
@@ -274,7 +274,7 @@ describe("TreeView folder moves", () => {
     drag(destination, "dragover", 15);
     expect(destination.getAttribute("data-move")).toBe("into");
     drag(destination, "drop", 28);
-    expect(move).toHaveBeenCalledExactlyOnceWith(source, "root", 1);
+    expect(move).toHaveBeenCalledExactlyOnceWith([source], "root", 1);
   });
 
   it("appends to a destination folder when dropped onto its middle", () => {
@@ -282,7 +282,7 @@ describe("TreeView folder moves", () => {
     const destination = row(target.name);
     drag(destination, "dragenter");
     drag(destination, "drop");
-    expect(move).toHaveBeenCalledExactlyOnceWith(source, target.id, 1);
+    expect(move).toHaveBeenCalledExactlyOnceWith([source], target.id, undefined);
   });
 
   it("drops tracks on a playlist after a folder drag whose dragend never arrived", () => {
@@ -290,7 +290,7 @@ describe("TreeView folder moves", () => {
     const dropTracks = vi.fn();
     // The folder drag is over without a `dragend` (its row can go away mid-drag); a track drag then begins.
     act(() => root.render(<TreeView nodes={[rootNode, source, carried, target, existing]} selectedId={source.id}
-      onSelect={() => {}} onMoveNode={move} dragging onDropTracks={dropTracks}
+      onSelect={() => {}} onMoveNodes={move} dragging onDropTracks={dropTracks}
       initialExpansion={{ expanded: [rootNode.id, source.id, target.id], collapsed: [] }} />));
     const destination = row(existing.name);
     const over = drag(destination, "dragover");

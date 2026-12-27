@@ -888,7 +888,7 @@ where
 fn touched_by(edit: &LibraryEdit) -> Touched {
     match edit {
         LibraryEdit::DeletePlaylist(_) | LibraryEdit::RenamePlaylist(_) |
-        LibraryEdit::MovePlaylist(_) | LibraryEdit::SortPlaylists(_) | LibraryEdit::RemovePlaylistTracks(_) |
+        LibraryEdit::MovePlaylist(_) | LibraryEdit::MovePlaylists(_) | LibraryEdit::SortPlaylists(_) | LibraryEdit::RemovePlaylistTracks(_) |
         LibraryEdit::CreatePlaylist(_) | LibraryEdit::PlaylistEdit(_) |
         LibraryEdit::AddPlaylistTracks { .. } | LibraryEdit::ReorderPlaylist(_) |
         // The tracks a replacement imported stay in the collection.
@@ -930,6 +930,8 @@ fn check_history(writer: &rbl_db::write::Writer, edit: &LibraryEdit, undo: bool)
             comments.iter().try_for_each(|value| writer.check_track_edit(value, undo))
         }
         LibraryEdit::DeletePlaylist(_) | LibraryEdit::RenamePlaylist(_) | LibraryEdit::MovePlaylist(_)
+        // Checked in the transaction that writes it.
+        | LibraryEdit::MovePlaylists(_)
         | LibraryEdit::ReplacePlaylist(_) | LibraryEdit::SortPlaylists(_) | LibraryEdit::RemovePlaylistTracks(_)
         | LibraryEdit::AddPlaylistTracks { .. } | LibraryEdit::ReorderPlaylist(_)
         // Checked in the one transaction that writes it (#508).
@@ -965,6 +967,7 @@ fn apply_history(writer: &mut rbl_db::write::Writer, edit: &LibraryEdit, undo: b
         LibraryEdit::DeletePlaylist(value) => if undo { writer.restore_playlist(value) } else { writer.redo_playlist_deletion(value) }.map(|_| ()),
         LibraryEdit::RenamePlaylist(value) => if undo { writer.undo_rename(value) } else { writer.redo_rename(value) }.map(|_| ()),
         LibraryEdit::MovePlaylist(value) => if undo { writer.undo_move(value) } else { writer.redo_move(value) }.map(|_| ()),
+        LibraryEdit::MovePlaylists(value) => if undo { writer.undo_group_move(value) } else { writer.redo_group_move(value) }.map(|_| ()),
         LibraryEdit::ReplacePlaylist(value) => if undo { writer.undo_replacement(value) } else { writer.redo_replacement(value) }.map(|_| ()),
         LibraryEdit::ReplacePlaylistContents(values) => if undo {
             writer.undo_membership_replacements(values)
@@ -4594,6 +4597,22 @@ pub async fn move_playlist<R: tauri::Runtime>(
 ) -> AppResult<EditHistoryDto> {
     recorded_edit(app, state, "move_playlist", Touched::Playlists, "Move Playlist", move |w| {
         w.move_with_undo(&id, &parent, index).map(|(_, edit)| LibraryEdit::MovePlaylist(edit))
+    }).await
+}
+
+/// The tree's drag: `ids`, in this order, moved together under `parent` from
+/// `index` (counted with all of them lifted out; `None` appends), as one Undo
+/// step. See `Writer::move_group_with_undo` for what is refused.
+#[tauri::command]
+pub async fn move_playlists<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    state: State<'_, Arc<AppState>>,
+    ids: Vec<String>,
+    parent: String,
+    index: Option<usize>,
+) -> AppResult<EditHistoryDto> {
+    recorded_edit(app, state, "move_playlists", Touched::Playlists, "Move Playlist", move |w| {
+        w.move_group_with_undo(&ids, &parent, index).map(|(_, edit)| LibraryEdit::MovePlaylists(edit))
     }).await
 }
 

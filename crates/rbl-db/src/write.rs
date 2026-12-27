@@ -90,7 +90,9 @@
 pub mod auto_gain;
 pub mod mapped_paths;
 mod relocation;
+mod group_move;
 mod sort_items;
+pub use group_move::PlaylistGroupMove;
 pub use sort_items::{SortBy, SortDirection};
 pub use relocation::{rekordbox_folder_path, relocation_identity, relocation_path_key, TrackRelocation};
 

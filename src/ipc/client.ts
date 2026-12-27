@@ -816,6 +816,7 @@ async function realBackend(): Promise<Backend> {
       createFolder: (name, parent, index) => invoke<number>("create_folder", { name, parent, index }),
       renamePlaylist: (id, name) => invoke<EditHistoryState>("rename_playlist", { id, name }),
       movePlaylist: (id, parent, index) => invoke<EditHistoryState>("move_playlist", { id, parent, index }),
+      movePlaylists: (ids, parent, index) => invoke<EditHistoryState>("move_playlists", { ids: [...ids], parent, index }),
       sortItems: (folder, order, language) =>
         invoke<EditHistoryState>("sort_playlist_items", { folder, language, by: order.by, direction: order.direction }),
       deletePlaylist: (id) => invoke<EditHistoryState>("delete_playlist", { id }),

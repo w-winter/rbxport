@@ -346,7 +346,8 @@ holds their ids.
 | Action | Entry point | Writes | Status | Evidence | Destructive |
 | --- | --- | --- | --- | --- | --- |
 | Rename | `rename_playlist` | `Name` | Undo | `library_history_names_and_reverses_each_supported_edit` | No |
-| Move (drag in the tree) | `move_playlist` | `ParentID`, sibling `Seq` | Undo | same | No |
+| Move (drag in the tree, one node or several picked with ⌘ or Shift) | `move_playlists` | `ParentID` and `Seq` of the children of every folder the move touches | Undo, one "Move Playlist" entry: each folder the move touched, with its children before and after. Refused if any of those folders changed since | `several_playlists_move_together_and_one_undo_puts_them_back` (`src-tauri/tests/commands.rs`); `undo_puts_every_folder_back_and_redo_moves_them_again`, `undo_is_refused_once_a_folder_it_touched_has_changed` (`crates/rbl-db/tests/group_move.rs`) | No |
+| Move (AppleScript `move`) | `move_playlist` | `ParentID`, sibling `Seq` | Undo | `library_history_names_and_reverses_each_supported_edit` | No |
 | Sort Items (folder; by name, date modified or date created, either way) | `sort_playlist_items` | sibling `Seq` | Undo, one "Sort Items" entry; a sort that moved nothing records nothing | `sort_items_orders_a_folder_as_one_undo_step` (`src-tauri/tests/commands.rs`) | No |
 | Delete playlist or folder (with contents) | `delete_playlist` | tombstones subtree and memberships | Undo | `a_deleted_playlist_tree_can_be_undone_and_redone` | No while the entry lives |
 | Remove Tracks from Playlist | `remove_tracks_from_playlist` | tombstones memberships, renumbers | Undo | `library_history_names_and_reverses_each_supported_edit` | No |
