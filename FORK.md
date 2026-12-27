@@ -52,6 +52,7 @@ To update, pull `extended` and build again.
 - **Playlist › Import Playlist** reads m3u, m3u8 and pls files.
 - **rekordbox XML export** includes cue names, hot cue colours and beat grids. **Import** keeps cue names and hot cue colours.
 - **rekordbox xml section.** The rekordbox xml button on the left edge of the window opens it. Right-click its heading to choose an XML file, then right-click a folder or playlist to import it.
+- **Preview keys.** Preview : Play/Stop (⌘P) previews the selected track from its start or stops it, and Preview : Skip (⌘[) moves the preview on 30 seconds. Both can be reassigned in Preferences › Keyboard.
 
 ### Cue workflow 
 
