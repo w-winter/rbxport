@@ -55,6 +55,7 @@ To update, pull `extended` and build again.
 - **Preview keys.** Preview : Play/Stop (⌘P) previews the selected track from its start or stops it, and Preview : Skip (⌘[) moves the preview on 30 seconds. Both can be reassigned in Preferences › Keyboard.
 - **Show/Hide Tree View.** Give it a key in Preferences › Keyboard › View. It hides the tree and its tabs so the track list takes their width, and shows them again on the same tab.
 - **Show/Hide My Tag/Information.** Give it a key in Preferences › Keyboard › View. It closes the My Tag or Information window on the right, and opens whichever was last shown again.
+- **Moving several playlists.** ⌘-click or Shift-click playlists and folders in the tree, then drag any of them to move them all together. Edit › Undo puts them all back.
 
 ### Cue workflow 
 
@@ -76,3 +77,4 @@ To update, pull `extended` and build again.
 - With tree track counts on (Preferences › View › Layout), All Tracks has a count too, counts have no brackets, and counts over 9,999 show as `9999+`.
 - After a drag and drop, the first press on a track, an EQ knob or the BPM circle works. It used to take a second press.
 - Switching from 2 PLAYER to Full Browser leaves deck B playing, as in rekordbox. It used to pause.
+- rekordbox xml imports load the file's tags into new tracks, and, after asking, into tracks already in the collection.
