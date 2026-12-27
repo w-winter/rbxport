@@ -40,6 +40,7 @@ describe("sanitiseSession", () => {
       subHeight: 410,
       filterOpen: true,
       treeHidden: true,
+      rightPanel: "myTag",
       tree: [{ id: "pl-7", name: "Set", kind: "playlist", depth: 1 }],
       rows: [{ id: "100", title: "One" }],
       count: 14,

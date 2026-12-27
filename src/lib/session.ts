@@ -58,6 +58,8 @@ export interface Session {
   filterOpen: boolean;
   /** Whether Show/Hide Tree View had hidden the tree and its rail. */
   treeHidden: boolean;
+  /** The window on the right last shown, which Show/Hide My Tag/Information opens again. */
+  rightPanel: RightPanel;
   /**
    * The last screen, kept so the window can draw itself before the backend has
    * finished reading the library.
@@ -130,6 +132,9 @@ export type ArtworkMode = "partial" | "full";
 /** `side` is the original arrangement; `below` is the Horizontal Sub-Browser. */
 export type SubLayout = "side" | "below";
 
+/** The two windows that share the browser's right-hand place. */
+export type RightPanel = "info" | "myTag";
+
 export const DEFAULT_TREE_WIDTH = 305;
 /** Measured from the 2026-09-09 capture: --s-sub-browse-w and --s-sub-tree-w. */
 export const DEFAULT_SUB_WIDTH = 878;
@@ -149,6 +154,7 @@ export const DEFAULT_SESSION: Session = {
   subLayout: "side",
   filterOpen: false,
   treeHidden: false,
+  rightPanel: "info",
   tree: [],
   rows: [],
   count: 0,
@@ -260,6 +266,7 @@ export function sanitiseSession(value: unknown): Session {
     subLayout: raw.subLayout === "below" ? "below" : "side",
     filterOpen: raw.filterOpen === true,
     treeHidden: raw.treeHidden === true,
+    rightPanel: raw.rightPanel === "myTag" ? "myTag" : "info",
     tree: records<TreeNode>(raw.tree, SEEDED_NODES),
     rows: records<RowDto>(raw.rows, SEEDED_ROWS).map(({ dateLabels: _oldLocale, ...row }) => row),
     count:

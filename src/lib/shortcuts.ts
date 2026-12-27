@@ -127,6 +127,8 @@ export type Action =
   | "toggleLayout"
   // Hides the tree and its rail, or shows them again on the tab last used.
   | "toggleTree"
+  // Closes the My Tag or information window, or opens the one last shown.
+  | "toggleRightPanel"
   // The waveform zoom cluster's three buttons, for every deck at once.
   | "zoomIn"
   | "zoomOut"
@@ -793,6 +795,11 @@ export const BINDINGS: readonly Binding[] = [
   },
   // App-owned: rekordbox has no command that hides its tree view.
   { id: "toggleTree", group: "General", label: "Show/Hide Tree View", chord: { key: "" }, action: "toggleTree", pane: "View" },
+  // App-owned as well: rekordbox opens these two only from their own buttons and Command+I.
+  {
+    id: "toggleRightPanel", group: "General", label: "Show/Hide My Tag/Information", chord: { key: "" },
+    action: "toggleRightPanel", pane: "View",
+  },
   { id: "volumeUp", group: "General", label: "Volume", chord: { key: "F12", metaKey: true }, action: "volumeUp", command: "3003" },
   { id: "volumeDown", group: "General", label: "Volume Down", chord: { key: "F11", metaKey: true }, action: "volumeDown", command: "3004" },
   { id: "mute", group: "General", label: "Mute", chord: { key: "F10", metaKey: true }, action: "mute", command: "3005" },

@@ -126,7 +126,7 @@ interface PlaylistTree {
 /** The commands the shell itself registers, and so the keys it runs. */
 const SHELL_COMMANDS: ReadonlySet<Action> = new Set<Action>([
   "volumeUp", "volumeDown", "mute", "focusSearch", "clearSearch",
-  "zoomIn", "zoomOut", "zoomReset", "toggleLayout", "toggleTree",
+  "zoomIn", "zoomOut", "zoomReset", "toggleLayout", "toggleTree", "toggleRightPanel",
 ]);
 
 /**
@@ -249,6 +249,12 @@ function AppBody() {
   // The My Tag window takes the information window's place: opening one
   // closes the other, as rekordbox's icon column does [OBS 7.2.14, #539].
   const [myTagOpen, setMyTagOpen] = useState(restored.myTagOpen);
+  // Which of the two was last shown, for Show/Hide My Tag/Information to
+  // open again. Followed during render from whichever is open, so every way
+  // of opening one (its button, Command+I, Show Information) records it.
+  const [rightPanel, setRightPanel] = useState(restored.rightPanel);
+  const rightPanelShown = infoOpen ? "info" : myTagOpen ? "myTag" : null;
+  if (rightPanelShown !== null && rightPanelShown !== rightPanel) setRightPanel(rightPanelShown);
   // Closed unless it was open at exit; browseSetting.xml records
   // `SubBrowse open="0"` for a first run.
   const [subOpen, setSubOpen] = useState(restored.subOpen);
@@ -2971,6 +2977,12 @@ function AppBody() {
       if (!repeat) setTreeHidden((hidden) => !hidden);
       return true;
     },
+    toggleRightPanel: ({ repeat }) => {
+      if (repeat) return true;
+      setInfoOpen(rightPanelShown === null && rightPanel === "info");
+      setMyTagOpen(rightPanelShown === null && rightPanel === "myTag");
+      return true;
+    },
     focusSearch: () => {
       searchRef.current?.focus();
       searchRef.current?.select();
@@ -3615,6 +3627,7 @@ function AppBody() {
       subOpen,
       filterOpen,
       treeHidden,
+      rightPanel,
       // Only once the real library is up: storing the seed back over itself
       // would keep the first run's rows alive forever.
       tree: [...tree].slice(0, SEEDED_NODES),
@@ -3637,7 +3650,7 @@ function AppBody() {
       masterTempoA: masterTempo.a,
       masterTempoB: masterTempo.b,
     });
-  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, treeHidden, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual, masterTempo]);
+  }, [sessionReady, treeWidth, selectedNode, treeExpansion, sortState, subSummarySort, infoOpen, myTagOpen, subOpen, filterOpen, treeHidden, rightPanel, tree, screen, layout, deckLayout, subLayout, paletteOpen, palette, subWidth, subTreeWidth, subHeight, infoWidth, trafficLight, savedArtworkMode, waveformZoom, jumpSize, dual, masterTempo]);
 
   // The last screen, handed to the table until the backend answers. Dropped as
   // soon as the library is up, so a stale row cannot outlive its replacement —
