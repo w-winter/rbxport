@@ -15,6 +15,7 @@ pub struct Options {
 pub enum Tool {
     CopyHotToMemory,
     CopyMemoryToHot,
+    ReplaceMemoryWithHot,
     ReplaceCueComments,
 }
 
@@ -23,6 +24,7 @@ impl Tool {
         match self {
             Self::CopyHotToMemory => "Copy Hot Cues to Memory Cues",
             Self::CopyMemoryToHot => "Copy Memory Cues to Hot Cues",
+            Self::ReplaceMemoryWithHot => "Replace Memory Cues with Hot Cues",
             Self::ReplaceCueComments => "Replace Track Comments with Hot Cue Comments",
         }
     }
@@ -114,6 +116,13 @@ fn step_cue(writer: &mut Writer, revision: &CueRevision, undo: bool) -> Result<(
         writer.redo_cue_revision(revision)?;
     }
     Ok(())
+}
+
+/// Deletes the memory cues in `rows`, keeping memory loops.
+fn clear_memory_cues(writer: &mut Writer, rows: &[CueRow]) -> Result<(), DbError> {
+    rows.iter()
+        .filter(|row| row.memory_entry().is_some_and(|(_, start, end)| end <= start))
+        .try_for_each(|row| writer.delete_cue(row.id()).map(drop))
 }
 
 fn copy(writer: &mut Writer, track: &str, source: &CueRow, kind: u8) -> Result<(), DbError> {
@@ -245,16 +254,31 @@ pub(super) fn batch(
         if tool == Tool::ReplaceCueComments {
             return changes.replace_comment(writer, track, &before);
         }
-        let copied = copy_rows(writer, track, &before, tool == Tool::CopyHotToMemory);
-        if matches!(copied, Ok(0)) {
+        let replace = tool == Tool::ReplaceMemoryWithHot;
+        // A track without hot cues keeps its memory cues.
+        if replace && !before.iter().any(|row| row.hot_kind().is_some()) {
+            return Ok(());
+        }
+        let copied = if replace {
+            clear_memory_cues(writer, &before)
+                .and_then(|()| writer.cue_rows(track))
+                .and_then(|rows| copy_rows(writer, track, &rows, true))
+        } else {
+            copy_rows(writer, track, &before, tool == Tool::CopyHotToMemory)
+        };
+        // Replacing has deleted cues even when it copies none back.
+        if matches!(copied, Ok(0)) && !replace {
             return Ok(());
         }
         let after = writer.cue_rows(track)?;
         let revision = CueRevision::between(track, &before, &after);
-        if !revision.is_empty() {
+        let revised = !revision.is_empty();
+        if revised {
             changes.cues.push(revision);
         }
-        count += copied?;
+        let copied = copied?;
+        // Replacing counts tracks, as it can change a track without copying a cue.
+        count += if replace { usize::from(revised) } else { copied };
         if tool == Tool::CopyMemoryToHot && sync_comments {
             changes.replace_comment(writer, track, &after)?;
         }

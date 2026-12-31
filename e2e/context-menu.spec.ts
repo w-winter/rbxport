@@ -202,3 +202,17 @@ test("Cue Tools asks before replacing comments on the whole selection", async ({
     expect.stringContaining("Replace comments on 2 tracks"),
   );
 });
+
+test("Cue Tools asks once before replacing the selection's memory cues with hot cues", async ({ page }) => {
+  await page.goto("/?writable=1");
+  const cells = page.locator('[role="gridcell"][data-col="title"]');
+  await cells.nth(1).click();
+  await cells.nth(2).click({ modifiers: ["Shift"] });
+  await cells.nth(2).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Cue Tools" }).hover();
+  await page.getByRole("menuitem", { name: "Replace Memory Cues with Hot Cues" }).click();
+  await expect.poll(() => page.evaluate(() => "__confirmed" in window ? window.__confirmed : [])).toEqual([
+    expect.stringContaining("Replace memory cues on 2 tracks"),
+  ]);
+  await expect(page.getByRole("contentinfo")).toContainText(/Memory cues replaced on \d+ tracks?\./);
+});

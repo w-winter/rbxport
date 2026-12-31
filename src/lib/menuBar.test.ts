@@ -66,7 +66,8 @@ describe("menuBarEnabled", () => {
     expect(enabled(LIST, { selected: 1, rows: [{ missing: false }], anyAnalysisUnlocked: true }, "allTracks")).toEqual([
       "analysis-lock", "analysis-lock-on", "analyze-track", "copy-hot-to-memory", "copy-memory-to-hot",
       "create-folder", "create-intelligent-playlist", "create-playlist", "cue-tools", "import-mik-cues", IMPORT,
-      "reload-tag", "remove-from-collection", "replace-cue-comments", "replace-mik-cues", "show-in-finder",
+      "reload-tag", "remove-from-collection", "replace-cue-comments", "replace-memory-with-hot", "replace-mik-cues",
+      "show-in-finder",
     ]);
   });
 

@@ -534,3 +534,57 @@ fn copying_hot_cues_to_memory_cues_gives_a_memory_cue_already_there_the_hot_cues
     assert_eq!(memory, [(2000, "intro".to_owned(), Some(4)), (5000, String::new(), Some(2))]);
     assert!(batch(w, std::slice::from_ref(&track), Tool::CopyHotToMemory, false).unwrap().0.is_empty());
 }
+
+#[test]
+fn replacing_memory_cues_with_hot_cues_keeps_memory_loops_and_undoes_in_one_step() {
+    use super::tools::{batch, Tool};
+    let mut f = Fixture::new();
+    let w = &mut f.writer;
+    let [track, no_hot] = [track_id(0), track_id(1)];
+    let intro = w.add_cue(&track, 1, 2000).unwrap();
+    w.set_cue_comment(&intro, "intro").unwrap();
+    w.set_cue_colour(&intro, Some(22)).unwrap();
+    w.add_beat_loop(&track, 2, 8000, 10_000, Some((4, 1))).unwrap();
+    let old = w.add_cue(&track, 0, 2000).unwrap();
+    w.set_cue_comment(&old, "old").unwrap();
+    w.add_cue(&track, 0, 5000).unwrap();
+    w.add_beat_loop(&track, 0, 8000, 10_000, Some((4, 1))).unwrap();
+    w.add_beat_loop(&track, 0, 12_000, 14_000, Some((4, 1))).unwrap();
+    w.add_cue(&no_hot, 0, 3000).unwrap();
+    let memory = |w: &Writer, track: &str| {
+        let mut rows: Vec<_> = w.cue_rows(track).unwrap().into_iter()
+            .filter_map(|row| row.memory_entry().map(|(_, start, end)| (start, end, row.note().to_owned())))
+            .collect();
+        rows.sort();
+        rows
+    };
+    let before = [memory(w, &track), memory(w, &no_hot)];
+
+    let tracks = [track.clone(), no_hot.clone()];
+    let (edit, count) = batch(w, &tracks, Tool::ReplaceMemoryWithHot, false).unwrap();
+    assert_eq!(count, 1);
+    // The stale cue at 5000 is gone, the loops stay, and the hot loop's
+    // memory loop is the one already there rather than a second.
+    let replaced = [(2000, 0, "intro".to_owned()), (8000, 10_000, String::new()), (12_000, 14_000, String::new())];
+    assert_eq!(memory(w, &track), replaced);
+    assert_eq!(memory(w, &no_hot), before[1]);
+
+    let location = w.library().location().clone();
+    let db = Library::open(location.clone(), OpenMode::ReadOnly).unwrap();
+    let state = AppState::with_backups(f.root.path().join("app-backups"));
+    state.set_library(rbl_index::load(&db).unwrap().0, false, db.schema().db_version, 0, location);
+    state.edit_history.lock().record(LibraryEdit::CueTools(edit), Tool::ReplaceMemoryWithHot.label());
+    crate::commands::step_history(&state, true).unwrap();
+    assert_eq!([memory(w, &track), memory(w, &no_hot)], before);
+    crate::commands::step_history(&state, false).unwrap();
+    assert_eq!(memory(w, &track), replaced);
+
+    // A hot cue where a memory loop starts copies nothing, but the delete
+    // still counts, so the command records it for Undo.
+    w.add_beat_loop(&no_hot, 0, 6000, 8000, Some((4, 1))).unwrap();
+    w.add_cue(&no_hot, 1, 6000).unwrap();
+    let (edit, count) = batch(w, std::slice::from_ref(&no_hot), Tool::ReplaceMemoryWithHot, false).unwrap();
+    assert_eq!(count, 1);
+    assert!(!edit.is_empty());
+    assert_eq!(memory(w, &no_hot), [(6000, 8000, String::new())]);
+}

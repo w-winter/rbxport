@@ -1498,7 +1498,9 @@ export interface Cue {
   colour: string | null;
 }
 
-export type CueTool = "copyHotToMemory" | "copyMemoryToHot" | "replaceCueComments";
+/** Track › Cue Tools' commands, in menu order. */
+export const CUE_TOOLS = ["copyHotToMemory", "replaceMemoryWithHot", "copyMemoryToHot", "replaceCueComments"] as const;
+export type CueTool = typeof CUE_TOOLS[number];
 
 /** Track › Import Mixed In Key Cues, and its twin that replaces the cues already there. */
 export type MikCueAction = "importMikCues" | "replaceMikCues";

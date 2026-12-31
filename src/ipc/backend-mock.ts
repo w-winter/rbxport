@@ -1844,6 +1844,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
     cueTools: async (tracks, tool) => {
       const labels = {
         copyHotToMemory: "Copy Hot Cues to Memory Cues",
+        replaceMemoryWithHot: "Replace Memory Cues with Hot Cues",
         copyMemoryToHot: "Copy Memory Cues to Hot Cues",
         replaceCueComments: "Replace Track Comments with Hot Cue Comments",
       };
@@ -2204,6 +2205,7 @@ export function createMockBackend(options: MockOptions = {}): Backend {
   const planCueEdit = (track: string, old: string, tool: CueTool, syncComments: boolean) => {
     const comments = tool === "replaceCueComments";
     const before = cuesOf(track);
+    if (tool === "replaceMemoryWithHot") return planMemoryReplacement(track, before);
     const after = comments ? before : copyCues(before, tool === "copyHotToMemory");
     const copied = after.length - before.length;
     if (!comments && !copied) return null;
@@ -2216,6 +2218,17 @@ export function createMockBackend(options: MockOptions = {}): Backend {
       syncRow(track);
     };
     return { count: comments ? 1 : copied, undo: () => apply(before, old), redo: () => apply(after, next) };
+  };
+  // Deletes the track's memory cues, keeping loops, and copies its hot cues
+  // in their place. A track without hot cues keeps its memory cues.
+  const planMemoryReplacement = (track: string, before: Cue[]) => {
+    if (before.every(cue => cue.memory)) return null;
+    const after = copyCues(before.filter(cue => !cue.memory || cue.outMs > 0), true);
+    const apply = (cues: Cue[]) => {
+      cueStore.set(track, cues);
+      syncRow(track);
+    };
+    return { count: 1, undo: () => apply(before), redo: () => apply(after) };
   };
   const copyCues = (rows: Cue[], memory: boolean) => {
     const after = [...rows];

@@ -505,6 +505,7 @@ const TRACK_MENU: &[Row] = &[
         "Cue Tools",
         &[
             Row::Item("copy-hot-to-memory", "Copy Hot Cues to Memory Cues"),
+            Row::Item("replace-memory-with-hot", "Replace Memory Cues with Hot Cues"),
             Row::Item("copy-memory-to-hot", "Copy Memory Cues to Hot Cues"),
             Row::Item("replace-cue-comments", "Replace Track Comments with Hot Cue Comments"),
         ],
@@ -894,6 +895,7 @@ mod tests {
                 "analysis-lock-off",
                 "cue-tools",
                 "copy-hot-to-memory",
+                "replace-memory-with-hot",
                 "copy-memory-to-hot",
                 "replace-cue-comments",
                 "-",

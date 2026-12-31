@@ -1,4 +1,4 @@
-import type { CueTool, MikCueAction } from "@/ipc/types";
+import { CUE_TOOLS, type CueTool, type MikCueAction } from "@/ipc/types";
 import { SORT_ITEMS_ORDERS, type SortItemsAction } from "./sortItems";
 
 /**
@@ -186,6 +186,7 @@ export const TRACK_MENU: readonly MenuRow<TrackAction>[] = [
     label: "Cue Tools", action: null, submenu: true,
     items: [
       { label: "Copy Hot Cues to Memory Cues", action: "copyHotToMemory" },
+      { label: "Replace Memory Cues with Hot Cues", action: "replaceMemoryWithHot" },
       { label: "Copy Memory Cues to Hot Cues", action: "copyMemoryToHot" },
       { label: "Replace Track Comments with Hot Cue Comments", action: "replaceCueComments" },
     ],
@@ -611,7 +612,7 @@ const WRITES: ReadonlySet<string> = new Set([
   "addArtwork",
   ...Object.keys(SORT_ITEMS_ORDERS),
   "resetPlayCount",
-  "copyHotToMemory", "copyMemoryToHot", "replaceCueComments",
+  ...CUE_TOOLS,
   "importMikCues", "replaceMikCues",
   "removeFromPlaylist",
   "removeFromTagList",

@@ -65,6 +65,9 @@ export interface MenuBarItem {
   browserSide?: BrowserSide;
 }
 
+/** The Cue Tools submenu's items, as `src-tauri/src/menu.rs` gives them. */
+const CUE_TOOL_ITEMS = ["copy-hot-to-memory", "replace-memory-with-hot", "copy-memory-to-hot", "replace-cue-comments"];
+
 /** Ids as `src-tauri/src/menu.rs` gives them. */
 export const MENU_BAR_ITEMS: readonly MenuBarItem[] = [
   ...NATIVE_COMMANDS.map(([action, , , group]): MenuBarItem => ({
@@ -74,6 +77,7 @@ export const MENU_BAR_ITEMS: readonly MenuBarItem[] = [
   // Analyze Track reports the same read-only refusal as the context menu.
   { id: "analyze-track", action: "analyseSelection", owner: "list", writes: false },
   { id: "copy-hot-to-memory", action: "copyHotToMemory", owner: "list", writes: true },
+  { id: "replace-memory-with-hot", action: "replaceMemoryWithHot", owner: "list", writes: true },
   { id: "copy-memory-to-hot", action: "copyMemoryToHot", owner: "list", writes: true },
   { id: "replace-cue-comments", action: "replaceCueComments", owner: "list", writes: true },
   { id: "import-mik-cues", action: "importMikCues", owner: "list", writes: true },
@@ -173,10 +177,8 @@ export function menuBarEnabled({ focus, lists, trees, has }: MenuBarInput): Reco
   const library = list !== undefined && LIBRARY_LISTS.has(list.source);
   const tracks = list !== undefined && n > 0 && !onStick && !list.loose;
   const cueTools = tracks && library && anyPresent && !list.readOnly;
-  live("copy-hot-to-memory", cueTools);
-  live("copy-memory-to-hot", cueTools);
-  live("replace-cue-comments", cueTools);
-  out["cue-tools"] = out["copy-hot-to-memory"] || out["copy-memory-to-hot"] || out["replace-cue-comments"] === true;
+  CUE_TOOL_ITEMS.forEach(id => live(id, cueTools));
+  out["cue-tools"] = CUE_TOOL_ITEMS.some(id => out[id] === true);
   live("add-to-playlist", n > 0 && anyPresent && !list?.busy && (list?.playlists?.length ?? 0) > 0);
   live("export-track", n > 0 && anyPresent && !onStick && !list?.loose && (list?.devices?.length ?? 0) > 0);
 

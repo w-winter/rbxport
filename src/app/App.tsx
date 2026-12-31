@@ -191,6 +191,20 @@ export function App() {
   return <MasterOutputProvider><AppBody /></MasterOutputProvider>;
 }
 
+/** What a Cue Tool that replaces asks before it runs; `null` for a copy, which only adds. */
+function cueToolQuestion(tool: CueTool, tracks: number): string | null {
+  const selection = `${tracks} track${tracks === 1 ? "" : "s"}`;
+  switch (tool) {
+    case "replaceCueComments":
+      return `Replace comments on ${selection} with hot cue names? Tracks without named hot cues keep their current comments.`;
+    case "replaceMemoryWithHot":
+      return `Replace memory cues on ${selection} with their hot cues? Memory loops, and tracks without hot cues, are left as they are.`;
+    case "copyHotToMemory":
+    case "copyMemoryToHot":
+      return null;
+  }
+}
+
 function AppBody() {
   const t = useTranslation();
   const prefs = usePreferencesStore();
@@ -2268,14 +2282,12 @@ function AppBody() {
       }
       const backend = await getBackend();
       try {
-        const comments = tool === "replaceCueComments";
-        if (comments && !await backend.confirm(
-          `Replace comments on ${ids.length} track${ids.length === 1 ? "" : "s"} with hot cue names? Tracks without named hot cues keep their current comments.`,
-          { yes: t("Replace"), no: t("Cancel") },
-        )) return;
+        const question = cueToolQuestion(tool, ids.length);
+        if (question !== null && !await backend.confirm(question, { yes: t("Replace"), no: t("Cancel") })) return;
         const count = await backend.edits.cueTools(ids, tool);
         const plural = count === 1 ? "" : "s";
-        if (comments) report(`${count} track comment${plural} changed.`);
+        if (tool === "replaceCueComments") report(`${count} track comment${plural} changed.`);
+        else if (tool === "replaceMemoryWithHot") report(count ? `Memory cues replaced on ${count} track${plural}.` : "No memory cues were replaced.");
         else if (count) report(`${count} cue${plural} copied.`);
         else report("No new cues to copy or no free slots.");
       } catch (e) {

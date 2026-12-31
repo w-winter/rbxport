@@ -20,7 +20,7 @@ import { TRACK_SEARCH_OPTIONS, type TrackSearchField } from "@/lib/search";
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { defaultRangeExtractor, useVirtualizer, type Range } from "@tanstack/react-virtual";
-import type { CueTool, DeckId, ListTotals, MikCueMode, RowDto, SortColumn, TrackField, ViewSpec } from "@/ipc/types";
+import { CUE_TOOLS, type CueTool, type DeckId, type ListTotals, type MikCueMode, type RowDto, type SortColumn, type TrackField, type ViewSpec } from "@/ipc/types";
 import { useLoadedRows } from "@/store/useLoadedRows";
 import { useTrackView, type PendingEdits, type Seed } from "@/store/useTrackView";
 import { PAGE_SIZE } from "@/lib/rowCache";
@@ -2152,6 +2152,7 @@ export const TrackTable = memo(function TrackTable({
     run([...selection.ids]);
     return true;
   };
+  const cueToolCommand = (tool: CueTool) => onSelection(onCueTool && (ids => onCueTool(ids, tool)));
   const onUnlockedSelection = (run: (ids: string[]) => unknown) => (ids: string[]) => {
     // Explorer and device lists never read the lock state for these items.
     if (spec.source.kind === "device" || spec.source.kind === "folder" || hasLooseId(selection.ids)) {
@@ -2181,9 +2182,10 @@ export const TrackTable = memo(function TrackTable({
     // Greyed in rekordbox when every selected row is analysis-locked, so the
     // shortcut must not run there either [OBS static 0x1003dc540].
     analyseSelection: onSelection(onAnalyse && onUnlockedSelection(onAnalyse)),
-    copyHotToMemory: onSelection(onCueTool && (ids => onCueTool(ids, "copyHotToMemory"))),
-    copyMemoryToHot: onSelection(onCueTool && (ids => onCueTool(ids, "copyMemoryToHot"))),
-    replaceCueComments: onSelection(onCueTool && (ids => onCueTool(ids, "replaceCueComments"))),
+    copyHotToMemory: cueToolCommand("copyHotToMemory"),
+    replaceMemoryWithHot: cueToolCommand("replaceMemoryWithHot"),
+    copyMemoryToHot: cueToolCommand("copyMemoryToHot"),
+    replaceCueComments: cueToolCommand("replaceCueComments"),
     importMikCues: onSelection(onMikCues && (ids => onMikCues(ids, "keepExisting"))),
     replaceMikCues: onSelection(onMikCues && (ids => onMikCues(ids, "replaceExisting"))),
     analysisLockOn: onSelection(onAnalysisLock && onUnlockedSelection((ids) => onAnalysisLock(ids, true))),
@@ -2837,6 +2839,11 @@ export const TrackTable = memo(function TrackTable({
               runCommand("exportTrack", { scope: listScope, target: action.slice("exportTrack:".length) });
               return;
             }
+            const tool = CUE_TOOLS.find(cueTool => cueTool === action);
+            if (tool !== undefined) {
+              runCommand(tool, { scope: listScope });
+              return;
+            }
             switch (action) {
               case "importToCollection":
                 runCommand("importToCollection", { scope: listScope });
@@ -2874,9 +2881,6 @@ export const TrackTable = memo(function TrackTable({
               case "resetPlayCount":
                 onResetPlayCount?.(ids);
                 break;
-              case "copyHotToMemory":
-              case "copyMemoryToHot":
-              case "replaceCueComments":
               case "importMikCues":
               case "replaceMikCues":
                 runCommand(action, { scope: listScope });
