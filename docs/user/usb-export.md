@@ -12,7 +12,15 @@ open the log.
 
 ## Export RBXport edits through rekordbox
 
-After you edit track information or cues in RBXport, quit RBXport and open rekordbox in Export mode. Export the tracks or their playlist from your Collection to the USB device. Check the comments and cues under **Devices** before ejecting it. **Update Collection** copies changes from the USB device back to your Collection.
+Save any edits you want to keep from the USB device first. Exporting from rekordbox can replace cues, grids and comments you changed on a player.
+
+If Sync Manager leaves older comments or cues on the USB device, export the affected tracks directly:
+
+1. Quit RBXport and open rekordbox in Export mode.
+2. Select the tracks in your Collection or a playlist on your computer. Right-click the selection, choose **Export Track** and select the USB device.
+3. Wait for the export to finish. Check the comments and cues under **Devices** before ejecting the device.
+
+**Update Collection** copies changes from the USB device back to your Collection.
 
 ## Import from a USB device
 
