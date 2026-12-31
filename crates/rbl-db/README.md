@@ -30,6 +30,12 @@ The [manifest](Cargo.toml) lists dependencies and feature flags.
 
 Opening an installed library is real data access. Never use it for write tests: set `RB_LITE_TEST=1` and use `fixture::build` in a temporary directory. Read-write access is explicit and normally refused while rekordbox is running. Do not bypass those guards or document key material.
 
+### How rekordbox detects edits on re-export
+
+When a track is already on a USB device, rekordbox compares the collection's `TrackInfoUpdated` and `CueUpdated` values with the device's revisions. Updating `rb_local_usn` alone can leave the old comment or cues on the device. [OBS: static analysis of rekordbox 7.3.0.0379 for macOS arm64, `DatabaseMediator::overwrite_export`, `rekordboxDBController::updateTrackInfoUpdated` and `AppSyncDBController::modifyCueUpdated`.]
+
+Each `Writer` connection installs [temporary triggers](src/write/export_revisions.sql) that increment the corresponding decimal revision in the edit's transaction. Undo and Redo also advance it because the user may have exported between edits. The triggers disappear when the writer closes. [Re-export tests](tests/rekordbox_export.rs) check the saved revisions and rollback on failure.
+
 ## Run focused checks
 
 From the repository root:
