@@ -59,7 +59,7 @@ To update, pull `extended` and build again.
 
 ### Cue workflow 
 
-- **Track › Cue Tools** copies hot cues to memory cues or back, and replaces track comments with hot cue names, for example `A: intro, B: drop`. A memory cue already at a copied hot cue's position takes that hot cue's name and colour.
+- **Track › Cue Tools** copies hot cues to memory cues or back, and replaces track comments with hot cue names, for example `A: intro, B: drop`. A memory cue already at a copied hot cue's position takes that hot cue's name and colour. **Replace Memory Cues with Hot Cues** deletes a track's memory cues first, keeping its memory loops, and leaves tracks without hot cues alone.
 - **Preferences › Cues** has two options, both off by default:
   - **Automatically create and sync a memory cue for each hot cue.** The memory cue follows the hot cue's name, position and colour (the nearest of the 8 memory cue colours), and stays when the hot cue is deleted.
   - **Automatically replace track comments with hot cue comments** whenever a hot cue is named, reordered or deleted.
