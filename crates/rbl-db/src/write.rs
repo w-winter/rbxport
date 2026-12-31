@@ -1157,6 +1157,7 @@ impl Writer {
                 missing.join(", ")
             )));
         }
+        library.connection().execute_batch(include_str!("write/export_revisions.sql"))?;
         Ok(Self {
             library,
             rng: Rng::from_entropy(),

@@ -9,13 +9,19 @@ use rusqlite::Connection;
 
 use crate::{DbError, Result};
 
-/// Columns this application reads. Anything missing means the schema moved.
+/// Columns required for library access, including the writer's export revisions.
 const REQUIRED: &[(&str, &[&str])] = &[
     ("djmdContent", &[
         "ID", "Title", "ArtistID", "AlbumID", "GenreID", "LabelID", "KeyID",
         "BPM", "Length", "Rating", "ColorID", "FolderPath", "FileNameL",
         "AnalysisDataPath", "DJPlayCount", "StockDate", "ReleaseDate",
-        "Commnt", "rb_local_deleted",
+        "Commnt", "rb_local_deleted", "rb_local_usn", "updated_at", "TrackInfoUpdated", "CueUpdated",
+        "Subtitle", "OrgArtistID", "RemixerID", "ComposerID", "Lyricist", "ISRC",
+        "TrackNo", "DiscNo", "ReleaseYear", "ImagePath",
+    ]),
+    ("djmdCue", &[
+        "ContentID", "Kind", "InMsec", "OutMsec", "BeatLoopSize", "ActiveLoop",
+        "Color", "ColorTableIndex", "Comment", "rb_local_deleted", "rb_local_usn", "updated_at",
     ]),
     ("djmdPlaylist", &["ID", "Name", "ParentID", "Seq", "rb_local_deleted"]),
     ("djmdSongPlaylist", &["ID", "PlaylistID", "ContentID", "TrackNo", "rb_local_deleted"]),

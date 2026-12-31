@@ -10,6 +10,10 @@ If **Export Folder** or **Export Playlist** from the tree menu fails, its
 status-bar error remains visible instead of expiring. Click the message to
 open the log.
 
+## Export RBXport edits through rekordbox
+
+After you edit track information or cues in RBXport, quit RBXport and open rekordbox in Export mode. Export the tracks or their playlist from your Collection to the USB device. Check the comments and cues under **Devices** before ejecting it. **Update Collection** copies changes from the USB device back to your Collection.
+
 ## Import from a USB device
 
 Sync Manager has two actions. **SYNC** writes the ticked playlists to the
