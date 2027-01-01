@@ -22,6 +22,28 @@ If Sync Manager leaves older comments or cues on the USB device, export the affe
 
 **Update Collection** copies changes from the USB device back to your Collection.
 
+### Mark earlier edits for re-export
+
+If rekordbox skips edits you made in an older version of RBXport, check that your Collection has the right track information and cues. Run `mark-for-reexport` once to mark those values as changed for every track you select. RBXport marks new edits automatically.
+
+Quit RBXport and rekordbox. In Terminal, go to the root of an RBXport source checkout. Building it needs the [desktop prerequisites](../development/getting-started.md#prerequisites). Replace `My set` with the exact name of a regular playlist. The name must be unique among regular playlists.
+
+```sh
+cargo run --bin mark-for-reexport -- --playlist "My set"
+```
+
+Check the Collection path and track count in the preview. If they're correct, add `--apply`:
+
+```sh
+cargo run --bin mark-for-reexport -- --playlist "My set" --apply
+```
+
+If you don't know which playlists contain the edits, replace `--playlist "My set"` with `--all` in both commands. This marks **every track in the Collection**, including tracks that have never been on the USB device.
+
+The command backs up the Collection database before writing and prints the backup path on success. It keeps the five most recent database copies. If the backup or any track update fails, the whole selection stays unchanged.
+
+The USB device can stay unplugged during this step. To update it, [export the tracks from rekordbox](#export-rbxport-edits-through-rekordbox).
+
 ## Import from a USB device
 
 Sync Manager has two actions. **SYNC** writes the ticked playlists to the

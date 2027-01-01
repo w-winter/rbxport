@@ -89,6 +89,7 @@
 
 pub mod auto_gain;
 pub mod mapped_paths;
+mod reexport;
 mod relocation;
 pub use relocation::{rekordbox_folder_path, relocation_identity, relocation_path_key, TrackRelocation};
 
