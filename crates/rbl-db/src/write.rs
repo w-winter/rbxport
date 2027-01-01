@@ -89,6 +89,7 @@
 
 pub mod auto_gain;
 pub mod mapped_paths;
+mod reexport;
 mod relocation;
 mod group_move;
 mod sort_items;

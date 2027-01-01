@@ -78,3 +78,4 @@ To update, pull `extended` and build again.
 - After a drag and drop, the first press on a track, an EQ knob or the BPM circle works. It used to take a second press.
 - Switching from 2 PLAYER to Full Browser leaves deck B playing, as in rekordbox. It used to pause.
 - rekordbox xml imports load the file's tags into new tracks, and, after asking, into tracks already in the collection.
+- rbxport now flags edits to track information, hot cues and memory cues so rekordbox can update tracks already on a USB stick. For edits made before this fix, [run the one-off `mark-for-reexport` command](docs/user/usb-export.md#mark-earlier-edits-for-re-export), then use **Export Track** in rekordbox.
