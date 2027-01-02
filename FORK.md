@@ -5,7 +5,7 @@ A fork of [chrisle/rbxport](https://github.com/chrisle/rbxport) that adds rekord
 | Branch | Contents |
 | --- | --- |
 | `extended` | The original project plus every change below |
-| `main` | The original project, unchanged |
+| `main` | The original project plus fixes meant to go upstream |
 
 Built and tested on macOS only.
 
